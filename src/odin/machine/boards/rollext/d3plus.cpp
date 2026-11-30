@@ -63,6 +63,11 @@ constexpr std::array<uint32_t, 32> LEVEL = [] {
 	return level;
 }();
 
+/* HEURISTIC: a panel covers the points more than 1 % off its plane: HOW TO
+ * PLAY's icon lies 0.25 % from its window (MEASURED), the 3D under a
+ * RANKING's banner 2.9 % at least */
+constexpr double PANEL_FAR = 1.01, PANEL_NEAR = 0.99;
+
 /* A 9-bit coordinate of the setup packet */
 constexpr int32_t
 signed9(uint32_t field)
@@ -160,7 +165,7 @@ texels(const Lanes &u, const Lanes &v, uint32_t x0, uint32_t y0, uint32_t *tx, u
 D3plus::D3plus()
 	: m_sheet(size_t{ SHEET_W } * SHEET_H, 0), m_drawn(size_t{ WIDTH } * HEIGHT, BLACK),
 	  m_shown(size_t{ WIDTH } * HEIGHT, BLACK), m_depth(size_t{ WIDTH } * HEIGHT, FAR),
-	  m_drawing(std::make_unique<Worker>())
+	  m_near_2d(size_t{ WIDTH } * HEIGHT, FAR), m_drawing(std::make_unique<Worker>())
 {
 	m_s.clip = { -256, 255, -192, 192 };
 }
@@ -228,6 +233,8 @@ D3plus::reset()
 	std::fill(m_drawn.begin(), m_drawn.end(), BLACK);
 	std::fill(m_shown.begin(), m_shown.end(), BLACK);
 	std::fill(m_depth.begin(), m_depth.end(), FAR);
+	std::fill(m_near_2d.begin(), m_near_2d.end(), FAR);
+	m_kept.clear();
 	m_scene = {};
 	m_last_scene.reset();
 }
@@ -284,6 +291,12 @@ D3plus::next_picture()
 void
 D3plus::end_picture(uint32_t frame, uint64_t marker)
 {
+	m_under = m_drawn;
+	for (const Kept &kept : m_kept)
+		draw(kept.packet, kept.clip, Pass::LATE);
+	for (const Kept &kept : m_kept)
+		draw(kept.packet, kept.clip, Pass::PANEL);
+	m_kept.clear();
 	if (!m_frames.empty()) {
 		char path[1024];
 
@@ -303,6 +316,7 @@ D3plus::end_picture(uint32_t frame, uint64_t marker)
 	std::swap(m_drawn, m_shown);
 	std::fill(m_drawn.begin(), m_drawn.end(), BLACK);
 	std::fill(m_depth.begin(), m_depth.end(), FAR);
+	std::fill(m_near_2d.begin(), m_near_2d.end(), FAR);
 }
 
 /* The setup packet sets the clipping rectangle at once; the others are
@@ -391,7 +405,7 @@ D3plus::finished()
  * w8 y + w18, V = w14 x + w16 y + w22, Q = w10 x + w12 y + w20; w2 >> 8 the
  * texture's address, w4 its depth */
 void
-D3plus::draw(const std::array<uint64_t, PACKET> &packet, const std::array<int32_t, 4> &clip)
+D3plus::draw(const std::array<uint64_t, PACKET> &packet, const std::array<int32_t, 4> &clip, Pass pass)
 {
 	const auto word = [&packet](unsigned i) {
 		return static_cast<uint32_t>(i & 1 ? packet[i / 2] : packet[i / 2] >> 32);
@@ -431,8 +445,11 @@ D3plus::draw(const std::array<uint64_t, PACKET> &packet, const std::array<int32_
 	 * colours, ignored */
 	const uint32_t bank = (w0 >> 8 & 0x7F) << 8;
 	/* § 7, HEURISTIC: bits 23-20 of w0 an opacity L (0: opaque); the
-	 * pixel becomes dst + (src - dst) * L / 16, its depth not written */
+	 * pixel becomes dst + (src - dst) * L / 16, its depth not written; at
+	 * the picture's end L counts half (L 14: 7/16, the shadows MEASURED on
+	 * cabinet videos), on a panel 10/14 (10/16, the banners to Reda's eye) */
 	const int level = static_cast<int>(w0 >> 20 & 15);
+	const bool late = pass != Pass::IN_TURN, panel = pass == Pass::PANEL;
 	/* DEDUCED: bit 29 of w0 skips the depth test. The road's name after
 	 * CHOOSE A ROAD has it and lies behind the full-screen backdrop, yet
 	 * the cabinet shows it in front. HEURISTIC: its depth is written where
@@ -441,6 +458,20 @@ D3plus::draw(const std::array<uint64_t, PACKET> &packet, const std::array<int32_
 	 * through the flames of its wheels */
 	const bool tested = !(w0 >> 29 & 1);
 	const auto [xmin, xmax, ymin, ymax] = clip;
+
+	/* HEURISTIC: a translucent packet with the depth test is drawn at the
+	 * picture's end in the order taken, the flat ones (panels: Q the same
+	 * everywhere) last. The cabinet shows the 3D through the RANKING's
+	 * banners, which the game sends first; it sorts nothing (0x40001560).
+	 * Not a panel, it mixes with the picture as it was before them, the
+	 * last one winning: on the cabinet a shadow over a shadow is no darker
+	 * (DEDUCED: the chip never reads its picture back) */
+	if (!late && level && tested) {
+		m_kept.push_back({ packet, clip });
+		return;
+	}
+	if (late && (qa == 0.0 && qb == 0.0) != panel)
+		return;
 
 	double top = vy[0], bottom = vy[0];
 
@@ -478,8 +509,9 @@ D3plus::draw(const std::array<uint64_t, PACKET> &packet, const std::array<int32_
 		low = bottom <= 192.0 ? std::max(low, static_cast<int>(std::ceil(bottom))) : 193;
 
 	/* The buffers, in locals: the stores of points do not reload them */
-	double *const depths = m_depth.data();
+	double *const depths = m_depth.data(), *const near_2d = m_near_2d.data();
 	uint32_t *const drawn = m_drawn.data();
+	const uint32_t *const under = m_under.data();
 	const uint8_t *const sheet = m_sheet.data(), *const table = m_table;
 	const uint32_t *const colours = m_colours.data();
 
@@ -546,21 +578,36 @@ D3plus::draw(const std::array<uint64_t, PACKET> &packet, const std::array<int32_
 			const uint32_t colour = colours[bank + sheet[size_t{ ty } * SHEET_W + tx]];
 
 			if (level) {
-				const uint32_t old = drawn[i];
+				const uint32_t old = pass == Pass::LATE ? under[i] : drawn[i];
 				const int r0 = static_cast<int>(old & 0xFF), g0 = static_cast<int>(old >> 8 & 0xFF),
 				          b0 = static_cast<int>(old >> 16 & 0xFF);
 				const int r = static_cast<int>(colour & 0xFF), g = static_cast<int>(colour >> 8 & 0xFF),
 				          b = static_cast<int>(colour >> 16 & 0xFF);
 
 				/* Rounded down, as the reference renderer does */
-				drawn[i] = BLACK | static_cast<uint32_t>(b0 + ((b - b0) * level >> 4)) << 16 |
-				           static_cast<uint32_t>(g0 + ((g - g0) * level >> 4)) << 8 |
-				           static_cast<uint32_t>(r0 + ((r - r0) * level >> 4));
+				const auto mix = [pass, level](int c0, int c) {
+					const int n = (c - c0) * level;
+
+					return static_cast<uint32_t>(c0 + (pass == Pass::LATE    ? n >> 5
+					                                   : pass == Pass::PANEL ? (n * 5 - (n < 0 ? 111 : 0)) / 112
+					                                                         : n >> 4));
+				};
+
+				drawn[i] = BLACK | mix(b0, b) << 16 | mix(g0, g) << 8 | mix(r0, r);
 			} else {
 				if (!(z > depths[i]))
 					depths[i] = z;
+				if (!tested && z < near_2d[i])
+					near_2d[i] = z;
 				drawn[i] = colour;
 			}
+		};
+		/* The depth test; a panel's: under the nearer opaque points with
+		 * bit 29 (its words), off its plane */
+		const auto shown = [&](size_t i, double z) {
+			if (panel)
+				return !(z > near_2d[i]) && (depths[i] > z * PANEL_FAR || depths[i] < z * PANEL_NEAR);
+			return !(tested && z > depths[i]);
 		};
 
 		/* LANES points at a time: each lane the same operations, in
@@ -583,7 +630,7 @@ D3plus::draw(const std::array<uint64_t, PACKET> &packet, const std::array<int32_
 
 			if (texels(u, v, static_cast<uint32_t>(x0), static_cast<uint32_t>(y0), txs, tys)) {
 				for (int k = 0; k < lanes; k++)
-					if (q[k] != 0.0 && !(tested && z[k] > depths[at + k]))
+					if (q[k] != 0.0 && shown(at + k, z[k]))
 						put(at + k, txs[k], tys[k], z[k]);
 				continue;
 			}
@@ -594,7 +641,7 @@ D3plus::draw(const std::array<uint64_t, PACKET> &packet, const std::array<int32_
 
 				const size_t i = at + static_cast<size_t>(k);
 
-				if (tested && z[k] > depths[i])
+				if (!shown(i, z[k]))
 					continue;
 				if (!std::isfinite(u[k]) || !std::isfinite(v[k]))
 					continue;
@@ -622,6 +669,7 @@ D3plus::set_gpu(bool on, bool native)
 	if (on != m_gpu) {
 		m_scene = {};
 		m_last_scene.reset();
+		m_kept.clear();
 	}
 	m_gpu = on;
 	m_native = native;
@@ -674,6 +722,34 @@ D3plus::gpu_table()
 void
 D3plus::end_scene()
 {
+	/* As at 1x (end_picture): the translucent packets with the depth test
+	 * last, the last first (a point takes the first, the stencil), then the
+	 * panels; the panels again, nearer (NEARER); the opaque packets with
+	 * bit 29 again, over them */
+	std::vector<D3plusRun> &runs = m_scene.runs;
+	const auto late = std::stable_partition(runs.begin(), runs.end(),
+	                                        [](const D3plusRun &run) { return !(run.translucent && run.tested); });
+	const auto panels = std::stable_partition(
+		late, runs.end(), [](const D3plusRun &run) { return run.kind == D3plusRun::Kind::PACKETS; });
+	std::reverse(late, panels);
+	const size_t in_turn = static_cast<size_t>(late - runs.begin());
+	const uint32_t nearer = static_cast<uint32_t>(m_scene.vertices.size());
+
+	for (auto run = panels; run != runs.end(); run++)
+		for (uint32_t i = run->first; i < run->first + run->count; i++) {
+			D3plusVertex corner = m_scene.vertices[i];
+
+			corner.mode ^= D3plusVertex::FARTHER | D3plusVertex::NEARER;
+			m_scene.vertices.push_back(corner);
+		}
+	if (m_scene.vertices.size() > nearer) {
+		runs.push_back({ nearer, static_cast<uint32_t>(m_scene.vertices.size()) - nearer, true, true,
+		                 D3plusRun::Kind::PANEL_NEAR });
+		for (size_t r = 0; r < in_turn; r++)
+			if (!runs[r].translucent && !runs[r].tested)
+				runs.push_back({ runs[r].first, runs[r].count, false, false, D3plusRun::Kind::OVER_PANELS });
+	}
+
 	auto scene = std::make_shared<D3plusScene>(std::move(m_scene));
 
 	m_scene = {};
@@ -870,16 +946,24 @@ D3plus::scene_packet(const std::array<uint64_t, PACKET> &packet)
 		return;
 
 	const bool translucent = level != 0, tested = !(w0 >> 29 & 1);
+	/* As at 1x (draw): drawn at the picture's end (end_scene) */
+	const bool panel = translucent && tested && real(10) == 0.0f && real(12) == 0.0f;
+	const D3plusRun::Kind kind = panel ? D3plusRun::Kind::PANEL_FAR : D3plusRun::Kind::PACKETS;
 
-	if (!m_scene.runs.empty()) {
+	if (translucent && tested)
+		for (size_t i = first; i < m_scene.vertices.size(); i++)
+			m_scene.vertices[i].mode |= D3plusVertex::LATE | (panel ? D3plusVertex::FARTHER : 0);
+	/* A run each, those drawn last first */
+	if (!(translucent && tested && !panel) && !m_scene.runs.empty()) {
 		D3plusRun &last = m_scene.runs.back();
 
-		if (last.translucent == translucent && last.tested == tested && last.first + last.count == first) {
+		if (last.translucent == translucent && last.tested == tested && last.kind == kind &&
+		    last.first + last.count == first) {
 			last.count += added;
 			return;
 		}
 	}
-	m_scene.runs.push_back({ static_cast<uint32_t>(first), added, translucent, tested });
+	m_scene.runs.push_back({ static_cast<uint32_t>(first), added, translucent, tested, kind });
 }
 
 void
@@ -973,18 +1057,31 @@ bool
 D3plus::save_buffers(StateFile &state)
 {
 	settle();
+
+	const uint32_t kept = static_cast<uint32_t>(m_kept.size());
+
 	return state.put(m_drawn.data(), static_cast<uint32_t>(m_drawn.size() * sizeof(m_drawn[0]))) &&
 	       state.put(m_shown.data(), static_cast<uint32_t>(m_shown.size() * sizeof(m_shown[0]))) &&
-	       state.put(m_depth.data(), static_cast<uint32_t>(m_depth.size() * sizeof(m_depth[0])));
+	       state.put(m_depth.data(), static_cast<uint32_t>(m_depth.size() * sizeof(m_depth[0]))) &&
+	       state.put(m_near_2d.data(), static_cast<uint32_t>(m_near_2d.size() * sizeof(m_near_2d[0]))) &&
+	       state.put(kept) && state.put(m_kept.data(), static_cast<uint32_t>(kept * sizeof(Kept)));
 }
 
 bool
 D3plus::load_buffers(StateFile &state)
 {
 	settle();
-	return state.get(m_drawn.data(), static_cast<uint32_t>(m_drawn.size() * sizeof(m_drawn[0]))) &&
-	       state.get(m_shown.data(), static_cast<uint32_t>(m_shown.size() * sizeof(m_shown[0]))) &&
-	       state.get(m_depth.data(), static_cast<uint32_t>(m_depth.size() * sizeof(m_depth[0])));
+
+	uint32_t kept = 0;
+	const bool ok = state.get(m_drawn.data(), static_cast<uint32_t>(m_drawn.size() * sizeof(m_drawn[0]))) &&
+	                state.get(m_shown.data(), static_cast<uint32_t>(m_shown.size() * sizeof(m_shown[0]))) &&
+	                state.get(m_depth.data(), static_cast<uint32_t>(m_depth.size() * sizeof(m_depth[0]))) &&
+	                state.get(m_near_2d.data(), static_cast<uint32_t>(m_near_2d.size() * sizeof(m_near_2d[0]))) &&
+	                state.get(kept) && kept <= MAX_KEPT;
+
+	if (ok)
+		m_kept.resize(kept);
+	return ok && state.get(m_kept.data(), static_cast<uint32_t>(kept * sizeof(Kept)));
 }
 
 } /* namespace odin */

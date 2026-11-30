@@ -388,9 +388,13 @@ storage(GLsizei levels, GLenum format, GLsizei w, GLsizei h)
 		return;
 	}
 	const bool depth = format == GL_DEPTH_COMPONENT24 || format == GL_DEPTH_COMPONENT32F;
+	const bool stencil = format == GL_DEPTH32F_STENCIL8;
 	const bool red = format == GL_R32UI || format == GL_R16UI || format == GL_R8UI;
-	const GLenum layout = depth ? GL_DEPTH_COMPONENT : red ? GL_RED_INTEGER : format == GL_RG32UI ? GL_RG_INTEGER : GL_RGBA;
-	const GLenum type = depth                                     ? GL_FLOAT :
+	const GLenum layout = depth   ? GL_DEPTH_COMPONENT :
+	                      stencil ? GL_DEPTH_STENCIL :
+	                      red     ? GL_RED_INTEGER : format == GL_RG32UI ? GL_RG_INTEGER : GL_RGBA;
+	const GLenum type = stencil                                   ? GL_FLOAT_32_UNSIGNED_INT_24_8_REV :
+	                    depth                                     ? GL_FLOAT :
 	                    format == GL_R32UI || format == GL_RG32UI ? GL_UNSIGNED_INT :
 	                    format == GL_R16UI                        ? GL_UNSIGNED_SHORT :
 	                                                                GL_UNSIGNED_BYTE;

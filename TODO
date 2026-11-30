@@ -109,9 +109,8 @@ Gaelco games (atvtrack, gfootbal, smashdrv)
 rollext (Rolling Extreme)
 
 - Linked cabinets are not emulated: each cabinet plays alone.
-- Testers report missing shadows, vehicles that blink out and back, 3D
-  drawn over RANKING in the demo and glitched textures at times, from the
-  second demo loop on (to check).
+- Testers report missing shadows, vehicles that blink out and back and
+  glitched textures at times, from the second demo loop on (to check).
 - The backdrop of a road's title is blue-green where the cabinet videos
   show it blue, and the title may be more see-through on the cabinet (to
   check).
@@ -655,6 +654,13 @@ D3PLUS-4 (the 3D chip of Rolling Extreme)
 - Bits 23-20 of w0 are an opacity L: the point becomes
   dst + (src - dst) * L / 16 (0: opaque), its depth not written
   (d3plus.cpp, d3plus_draw.frag, d3plus_gl.cpp, d3plus_vk.cpp).
+- A translucent packet with the depth test (shadows, banners) is drawn
+  at the picture's end in the order taken, over the picture as it was
+  before them (a point darkened once), L counting half; the flat ones
+  (the RANKING's banners) last, L counting 10/14, over the 3D but the
+  points within 1 % of their plane and the nearer opaque points with bit
+  29. How the chip does it is not known (d3plus.cpp, d3plus_draw.frag,
+  d3plus_gl.cpp, d3plus_vk.cpp).
 - A texel is taken alone at floor(u), floor(v) from the texture's origin,
   wrapped on the sheet: whether the chip filters is not known
   (d3plus.cpp, d3plus_draw.frag).

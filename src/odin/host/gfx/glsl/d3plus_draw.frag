@@ -59,7 +59,7 @@ layout(location = 4) flat in ivec4 v_rect;
 
 layout(location = 0) out vec4 o_colour;
 
-const uint NATIVE = 0x10000u;
+const uint NATIVE = 0x10000u, LATE = 0x20000u, FARTHER = 0x40000u, NEARER = 0x80000u;
 
 /* floor(n / q) as a whole number of texels, within 2^30 (the sheet wraps
  * far below). The GPU's division need not be exact: where n / q is a whole
@@ -127,8 +127,17 @@ main()
 	uint opacity = (mode >> 8) & 15u;
 
 	/* HEURISTIC, as at 1x: L (not 0) the share of the point over what is
-	 * there, out of 16 */
-	o_colour = vec4(vec3(level) / 255.0, opacity == 0u ? 1.0 : float(opacity) / 16.0);
+	 * there, out of 16; at the picture's end, half, 10/14 on a panel */
+	float share = (mode & (FARTHER | NEARER)) != 0u ? float(opacity * 5u) / 112.0
+	              : (mode & LATE) != 0u            ? float(opacity) / 32.0
+	                                               : float(opacity) / 16.0;
+
+	o_colour = vec4(vec3(level) / 255.0, opacity == 0u ? 1.0 : share);
+	/* As at 1x: a panel's depth 1 % farther, then nearer (two draws) */
+	if ((mode & FARTHER) != 0u)
+		z *= 1.01;
+	else if ((mode & NEARER) != 0u)
+		z *= 0.99;
 	/* MEASURED: z within 0.999 and 64,000 where it is seen; below 0 it
 	 * passes any */
 	gl_FragDepth = z < 0.0 ? 0.0 : min(z * (1.0 / 65536.0), 1.0);

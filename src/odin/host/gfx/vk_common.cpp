@@ -765,7 +765,7 @@ Context::make_image(VkFormat format, unsigned w, unsigned h, unsigned levels, Vk
 	}
 
 	/* A depth image is seen through its depth alone */
-	if (format == VK_FORMAT_D24_UNORM_S8_UINT)
+	if (format == VK_FORMAT_D24_UNORM_S8_UINT || format == VK_FORMAT_D32_SFLOAT_S8_UINT)
 		image.aspects = VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
 	else if (format == VK_FORMAT_X8_D24_UNORM_PACK32 || format == VK_FORMAT_D32_SFLOAT)
 		image.aspects = VK_IMAGE_ASPECT_DEPTH_BIT;

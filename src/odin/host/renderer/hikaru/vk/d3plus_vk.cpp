@@ -53,8 +53,10 @@ struct VkDrawing::D3plus {
 	VkShaderModule vertex = VK_NULL_HANDLE, fragment = VK_NULL_HANDLE;
 	/* For the opaque packets and the translucent ones, which leave the
 	 * depth as it is (+1), each with the depth test or without it (+2);
-	 * then the depth alone of the opaque ones without it (4) */
-	VkPipeline pipelines[5] = { VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE };
+	 * then the depth alone of the opaque ones without it (4); at the
+	 * picture's end, the panels (5, 6) and the opaque packets with bit 29
+	 * over them (7) */
+	VkPipeline pipelines[8] = {};
 	VkFormat depth_format;
 	/* The texture ROMs (kept while loaded), the table, the palettes of the
 	 * pieces, and what each was made from; the depth of the picture */
@@ -88,16 +90,19 @@ struct VkDrawing::D3plus {
 		card.check(fn.vkCreateShaderModule(card.device(), &v, nullptr, &vertex), "a shader");
 		card.check(fn.vkCreateShaderModule(card.device(), &g, nullptr, &fragment), "a shader");
 
-		/* A float depth format where the card has one, as the Gaelco 3D's */
+		/* A float depth format where the card has one, as the Gaelco 3D's,
+		 * with a stencil (draw_d3plus); one of the two is always there */
 		VkFormatProperties props;
 
-		fn.vkGetPhysicalDeviceFormatProperties(card.gpu(), VK_FORMAT_D32_SFLOAT, &props);
+		fn.vkGetPhysicalDeviceFormatProperties(card.gpu(), VK_FORMAT_D32_SFLOAT_S8_UINT, &props);
 		depth_format = (props.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT)
-		                       ? VK_FORMAT_D32_SFLOAT
-		                       : card.depth_format();
+		                       ? VK_FORMAT_D32_SFLOAT_S8_UINT
+		                       : VK_FORMAT_D24_UNORM_S8_UINT;
 		for (unsigned k = 0; k < 4; k++)
 			pipelines[k] = make_pipeline((k & 1) != 0, (k & 2) == 0, false);
 		pipelines[4] = make_pipeline(false, true, true);
+		for (unsigned k = 1; k < 4; k++)
+			pipelines[4 + k] = make_pipeline(false, false, false, static_cast<D3plusRun::Kind>(k));
 		table = card.make_image(VK_FORMAT_R8_UINT, TABLE_W, TABLE_H, 1,
 		                        VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
 		palettes = card.make_image(VK_FORMAT_R16_UINT, 256, PALETTE_ROWS * D3plusScene::PALETTES, 1,
@@ -120,7 +125,8 @@ struct VkDrawing::D3plus {
 		fn.vkDestroyDescriptorSetLayout(device, set_layout, nullptr);
 	}
 
-	VkPipeline make_pipeline(bool translucent, bool tested, bool depth_only)
+	VkPipeline make_pipeline(bool translucent, bool tested, bool depth_only,
+	                         D3plusRun::Kind kind = D3plusRun::Kind::PACKETS)
 	{
 		const VkPipelineShaderStageCreateInfo stages[2] = {
 			{ VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_VERTEX_BIT, vertex, "main", nullptr },
@@ -156,6 +162,19 @@ struct VkDrawing::D3plus {
 		depth_state.depthTestEnable = VK_TRUE;
 		depth_state.depthWriteEnable = depth_only || (!translucent && tested) ? VK_TRUE : VK_FALSE;
 		depth_state.depthCompareOp = tested ? VK_COMPARE_OP_LESS_OR_EQUAL : VK_COMPARE_OP_ALWAYS;
+		/* At the picture's end, as in d3plus_gl.cpp: a point takes the first
+		 * translucent packet with the depth test (the stencil) */
+		if (translucent && tested && kind == D3plusRun::Kind::PACKETS) {
+			depth_state.stencilTestEnable = VK_TRUE;
+			depth_state.front = { VK_STENCIL_OP_KEEP, VK_STENCIL_OP_INCREMENT_AND_CLAMP, VK_STENCIL_OP_KEEP,
+				              VK_COMPARE_OP_EQUAL, 1, 1, 0 };
+			depth_state.back = depth_state.front;
+		}
+		if (kind != D3plusRun::Kind::PACKETS) {
+			depth_state.depthWriteEnable = kind == D3plusRun::Kind::PANEL_NEAR ? VK_TRUE : VK_FALSE;
+			depth_state.depthCompareOp =
+				kind == D3plusRun::Kind::PANEL_NEAR ? VK_COMPARE_OP_GREATER : VK_COMPARE_OP_LESS;
+		}
 		/* The colour times its share (1 for an opaque one) over the rest;
 		 * the picture stays opaque */
 		VkPipelineColorBlendAttachmentState blend{};
@@ -177,7 +196,7 @@ struct VkDrawing::D3plus {
 		const VkPipelineDynamicStateCreateInfo dynamic{ VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO, nullptr, 0, 2, states };
 		const VkFormat colour = PICTURE_FORMAT;
 		const VkPipelineRenderingCreateInfo rendering{ VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO, nullptr, 0, 1,
-			                                       &colour, depth_format, VK_FORMAT_UNDEFINED };
+			                                       &colour, depth_format, depth_format };
 		VkGraphicsPipelineCreateInfo info{};
 		info.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
 		info.pNext = &rendering;
@@ -254,6 +273,12 @@ VkDrawing::draw_d3plus(const D3plusScene &scene)
 		if (d.depth.image)
 			m_card.later([card = &m_card, old = d.depth]() mutable { card->destroy_image(old); });
 		d.depth = m_card.make_image(d.depth_format, width(), height(), 1, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT);
+		/* Its view with the stencil too */
+		const VkImageViewCreateInfo view{ VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, nullptr, 0, d.depth.image,
+			                          VK_IMAGE_VIEW_TYPE_2D, d.depth_format, {}, { d.depth.aspects, 0, 1, 0, 1 } };
+
+		m_fn.vkDestroyImageView(m_card.device(), d.depth.view, nullptr);
+		m_card.check(m_fn.vkCreateImageView(m_card.device(), &view, nullptr, &d.depth.view), "a view");
 	}
 
 	const VkDeviceSize vertex_bytes = std::max<size_t>(scene.vertices.size(), 1) * sizeof(D3plusVertex);
@@ -290,6 +315,7 @@ VkDrawing::draw_d3plus(const D3plusScene &scene)
 	rendering.colorAttachmentCount = 1;
 	rendering.pColorAttachments = &colour;
 	rendering.pDepthAttachment = &depth;
+	rendering.pStencilAttachment = &depth;
 	m_fn.vkCmdBeginRendering(cb, &rendering);
 
 	const VkViewport viewport{ 0.0f, 0.0f, static_cast<float>(width()), static_cast<float>(height()), 0.0f, 1.0f };
@@ -315,14 +341,16 @@ VkDrawing::draw_d3plus(const D3plusScene &scene)
 	VkPipeline bound = VK_NULL_HANDLE;
 
 	for (const D3plusRun &run : scene.runs) {
-		const VkPipeline pipeline = d.pipelines[(run.translucent ? 1 : 0) | (run.tested ? 0 : 2)];
+		const VkPipeline pipeline = run.kind != D3plusRun::Kind::PACKETS
+		                                    ? d.pipelines[4 + static_cast<unsigned>(run.kind)]
+		                                    : d.pipelines[(run.translucent ? 1 : 0) | (run.tested ? 0 : 2)];
 
 		if (pipeline != bound) {
 			m_fn.vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
 			bound = pipeline;
 		}
 		m_fn.vkCmdDraw(cb, run.count, 1, run.first, 0);
-		if (!run.translucent && !run.tested) {
+		if (!run.translucent && !run.tested && run.kind == D3plusRun::Kind::PACKETS) {
 			m_fn.vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, d.pipelines[4]);
 			bound = d.pipelines[4];
 			m_fn.vkCmdDraw(cb, run.count, 1, run.first, 0);

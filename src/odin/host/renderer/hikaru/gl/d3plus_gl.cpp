@@ -163,9 +163,9 @@ GlDrawing::draw_d3plus(const D3plusScene &scene)
 	if (d.w != width() || d.h != height()) {
 		glDeleteFramebuffers(1, &d.fb);
 		glDeleteTextures(1, &d.depth);
-		d.depth = gl::new_texture(GL_DEPTH_COMPONENT32F, width(), height());
+		d.depth = gl::new_texture(GL_DEPTH32F_STENCIL8, width(), height());
 		d.fb = gl::new_framebuffer(m_scene_color);
-		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, d.depth, 0);
+		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_TEXTURE_2D, d.depth, 0);
 		if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
 			gl::fatal("the framebuffer of Rolling Extreme is not complete");
 		d.w = width();
@@ -174,7 +174,7 @@ GlDrawing::draw_d3plus(const D3plusScene &scene)
 
 	/* A picture starts black with its depth cleared (d3plus.cpp,
 	 * end_picture); the packets in the chip's order */
-	static const GLfloat black[4] = { 0.0f, 0.0f, 0.0f, 1.0f }, far = 1.0f;
+	static const GLfloat black[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
 
 	glBindFramebuffer(GL_FRAMEBUFFER, d.fb);
 	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_scene_color, 0);
@@ -184,7 +184,11 @@ GlDrawing::draw_d3plus(const D3plusScene &scene)
 	glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
 	glDepthMask(GL_TRUE);
 	glClearBufferfv(GL_COLOR, 0, black);
-	glClearBufferfv(GL_DEPTH, 0, &far);
+	glClearBufferfi(GL_DEPTH_STENCIL, 0, 1.0f, 0);
+	/* The translucent packets with the depth test, the last first: a point
+	 * takes the first (d3plus.cpp, end_scene) */
+	glStencilFunc(GL_EQUAL, 0, 1);
+	glStencilOp(GL_KEEP, GL_KEEP, GL_INCR);
 	glEnable(GL_DEPTH_TEST);
 	glDepthFunc(GL_LEQUAL);
 	/* The colour times its share (1 for an opaque one) over the rest; the
@@ -213,9 +217,19 @@ GlDrawing::draw_d3plus(const D3plusScene &scene)
 		const GLint first = static_cast<GLint>(run.first);
 		const GLsizei count = static_cast<GLsizei>(run.count);
 
+		/* At the picture's end, as at 1x (d3plus.cpp, end_scene) */
+		if (run.kind != D3plusRun::Kind::PACKETS) {
+			glDepthMask(run.kind == D3plusRun::Kind::PANEL_NEAR ? GL_TRUE : GL_FALSE);
+			glDepthFunc(run.kind == D3plusRun::Kind::PANEL_NEAR ? GL_GREATER : GL_LESS);
+			glDrawArrays(GL_TRIANGLES, first, count);
+			continue;
+		}
+		if (run.translucent && run.tested)
+			glEnable(GL_STENCIL_TEST);
 		glDepthMask(run.translucent || !run.tested ? GL_FALSE : GL_TRUE);
 		glDepthFunc(run.tested ? GL_LEQUAL : GL_ALWAYS);
 		glDrawArrays(GL_TRIANGLES, first, count);
+		glDisable(GL_STENCIL_TEST);
 		if (!run.translucent && !run.tested) {
 			glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
 			glDepthMask(GL_TRUE);

@@ -262,7 +262,7 @@ public:
 		m_s = in;
 		m_scene = {};
 	}
-	/* The two frames and the depth buffer */
+	/* The two frames, the depth buffers and the packets kept */
 	bool save_buffers(StateFile &state);
 	bool load_buffers(StateFile &state);
 
@@ -300,9 +300,18 @@ private:
 	void send();
 	/* Waits until the pictures finished so far are drawn */
 	void finished();
+	/* A packet drawn in its turn, or kept for the picture's end (draw) */
+	enum class Pass { IN_TURN, LATE, PANEL };
+	struct Kept {
+		std::array<uint64_t, PACKET> packet;
+		std::array<int32_t, 4> clip;
+	};
+	/* The most a state may hold: a picture has a few thousand packets */
+	static constexpr uint32_t MAX_KEPT = 1u << 16;
 	/* On the drawing thread */
 	void end_picture(uint32_t frame, uint64_t marker);
-	void draw(const std::array<uint64_t, PACKET> &packet, const std::array<int32_t, 4> &clip);
+	void draw(const std::array<uint64_t, PACKET> &packet, const std::array<int32_t, 4> &clip,
+	          Pass pass = Pass::IN_TURN);
 	/* Above the board's resolution: a packet put into the scene, the
 	 * scene of a picture finished */
 	void scene_packet(const std::array<uint64_t, PACKET> &packet);
@@ -325,9 +334,14 @@ private:
 	/* The texture ROMs as one sheet of 2048 x 16384 texels, a byte each,
 	 * row after row */
 	std::vector<uint8_t> m_sheet;
-	/* The frame drawn into, its depth buffer, and the frame shown */
-	std::vector<uint32_t> m_drawn, m_shown;
+	/* The frame drawn into, its depth buffer, the frame shown, and the
+	 * frame drawn into before its packets kept */
+	std::vector<uint32_t> m_drawn, m_shown, m_under;
 	std::vector<double> m_depth;
+	/* The picture's packets kept for its end; the depth of its nearest
+	 * opaque points with bit 29 */
+	std::vector<Kept> m_kept;
+	std::vector<double> m_near_2d;
 	std::vector<Job> m_queued, m_sent;
 	/* The end of a picture is in m_queued; in m_sent, maybe not drawn */
 	bool m_end_queued = false, m_end_sent = false;
