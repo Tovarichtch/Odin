@@ -46,19 +46,27 @@ struct D3plusVertex {
 	float u[3], v[3];
 	/* The texture's origin: X0, and Y0 << 11 */
 	uint32_t texture;
-	/* The bank (bits 0-6), L (8-11), the piece's palette (12-14), NATIVE */
+	/* The bank (bits 0-6), L (8-11), the piece's palette (12-14), NATIVE,
+	 * LATE (L counts half), a panel's depth 1 % farther or nearer (L counts
+	 * 10/14) */
 	uint32_t mode;
 	/* The clipping rectangle: x from, x to, y from, y to; NATIVE: the
 	 * points of the board the piece covers there */
 	int16_t rect[4];
-	static constexpr uint32_t NATIVE = 1u << 16;
+	static constexpr uint32_t NATIVE = 1u << 16, LATE = 1u << 17, FARTHER = 1u << 18, NEARER = 1u << 19;
 };
 
 /* Vertices drawn alike, three per triangle: the translucent ones (L not 0)
- * leave the depth as it is; the untested ones (bit 29) skip the depth test */
+ * leave the depth as it is; the untested ones (bit 29) skip the depth test.
+ * At the picture's end (d3plus.cpp, end_scene): the panels over the points
+ * 1 % farther, then nearer (their depth written), then the opaque packets
+ * with bit 29 again where nearer */
 struct D3plusRun {
+	enum class Kind : uint8_t { PACKETS, PANEL_FAR, PANEL_NEAR, OVER_PANELS };
+
 	uint32_t first, count;
 	bool translucent, tested;
+	Kind kind = Kind::PACKETS;
 };
 
 struct D3plusScene {

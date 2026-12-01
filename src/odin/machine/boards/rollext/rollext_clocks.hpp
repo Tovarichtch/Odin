@@ -31,11 +31,12 @@
  * "3D-INTEGRAL (VERSION SERIE)" rev. 3 draws them */
 namespace odin::rollext_clock {
 
-/* The C82's: XTAL1 "50MHz" into CLKIN (ball B14), its PLL's loop filter
+/* The C82's: XTAL1 "60.000MHz" into CLKIN (ball B14), its PLL's loop filter
  * fitted (sheet INT_PROC: 10 ohms, 150 nF and 3.3 nF on LF, TI's figure 2):
  * the PLL on, CLKOUT as CLKIN (SPRS048 p. 128-129, lock range 40-80 MHz).
- * The chip is a GGP60, run below its grade */
-inline constexpr uint64_t C82_HZ = 50'000'000;
+ * The chip is a GGP60, run at its grade. The schematic draws "50MHz", the
+ * board REF.990416 has 60 */
+inline constexpr uint64_t C82_HZ = 60'000'000;
 /* The rest of the board's: XTAL2 "90MHz" into CKT of the 3D chip (sheet
  * INT_CUS), whose clocks run the FPGAs, the video, the sound and the link */
 inline constexpr uint64_t BOARD_HZ = 90'000'000;

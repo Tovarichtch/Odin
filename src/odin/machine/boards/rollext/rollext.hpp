@@ -72,8 +72,8 @@ public:
 	 * 57.208 Hz) */
 	static constexpr uint64_t FRAME_PERIODS = rollext_clock::FRAME_PERIODS, BOARD_HZ = rollext_clock::BOARD_HZ;
 	static constexpr uint64_t FRAME_GCD = std::gcd(CLOCK_HZ * FRAME_PERIODS, BOARD_HZ);
-	/* The C82 cycle where frame n starts: rounded down, no drift (874,000
-	 * cycles a frame at 50 MHz) */
+	/* The C82 cycle where frame n starts: rounded down, no drift (1,048,800
+	 * cycles a frame at 60 MHz) */
 	static constexpr uint64_t frame_end(uint64_t n)
 	{
 		return n * (CLOCK_HZ * FRAME_PERIODS / FRAME_GCD) / (BOARD_HZ / FRAME_GCD);
