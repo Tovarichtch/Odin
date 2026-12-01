@@ -2,3 +2,5 @@
 *.d
 *.spv
 build/
+.gradle/
+.cxx/

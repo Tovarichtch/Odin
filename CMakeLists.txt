@@ -21,6 +21,8 @@ if(ANDROID)
 	set(ODIN_GLES ON CACHE BOOL "Use OpenGL ES for embedded systems" FORCE)
 	# Bionic's PAGE_SIZE macro would stand for Sh4::PAGE_SIZE
 	add_compile_definitions(__BIONIC_NO_PAGE_SIZE_MACRO)
+	# Pages of 16 KB (Android 15 and later), SDL's library too
+	add_link_options(-Wl,-z,max-page-size=16384)
 endif()
 set(ODIN_OPT_FLAGS "-O3 -fomit-frame-pointer -fno-stack-protector" CACHE STRING
 	"Optimisation flags")
@@ -463,8 +465,6 @@ if(ANDROID)
 	add_library(odin SHARED ${ODIN_SOURCES}
 		$<TARGET_OBJECTS:odin_imgui> $<TARGET_OBJECTS:odin_archive> $<TARGET_OBJECTS:odin_embedded>)
 	set_target_properties(odin PROPERTIES OUTPUT_NAME main)
-	# Pages of 16 KB (Android 15 and later)
-	target_link_options(odin PRIVATE -Wl,-z,max-page-size=16384)
 else()
 	add_executable(odin ${ODIN_SOURCES}
 		$<TARGET_OBJECTS:odin_imgui> $<TARGET_OBJECTS:odin_archive> $<TARGET_OBJECTS:odin_embedded>)
@@ -503,8 +503,12 @@ if(WIN32)
 endif()
 target_link_libraries(odin PRIVATE odin_deps odin_sdl)
 
-# Data in build/share/odin, laid out as installed
+# Data in build/share/odin, laid out as installed; on Android among the
+# assets of the APK (ODIN_ASSETS, from dist/android)
 set(DATA ${CMAKE_BINARY_DIR}/share/odin)
+if(ANDROID)
+	set(DATA ${ODIN_ASSETS}/odin)
+endif()
 file(GLOB DATA_FILES CONFIGURE_DEPENDS RELATIVE ${CMAKE_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/shaders/*.txt)
 file(GLOB_RECURSE FILTER_FILES CONFIGURE_DEPENDS RELATIVE ${CMAKE_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/filters/*)
 list(APPEND DATA_FILES odin-games.json ${FILTER_FILES})
@@ -531,6 +535,7 @@ foreach(glsl ${FILTER_GLSL})
 	list(APPEND FILTER_SPIRV ${DATA}/${rel}.vert.spv ${DATA}/${rel}.frag.spv)
 endforeach()
 add_custom_target(spirv ALL DEPENDS ${FILTER_SPIRV})
+add_dependencies(odin spirv)
 
 install(TARGETS odin RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(DIRECTORY ${DATA} DESTINATION ${CMAKE_INSTALL_DATADIR})
