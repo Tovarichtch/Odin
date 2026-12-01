@@ -308,10 +308,18 @@ private:
 	};
 	/* The most a state may hold: a picture has a few thousand packets */
 	static constexpr uint32_t MAX_KEPT = 1u << 16;
-	/* On the drawing thread */
+	/* Lines from the top; the upper half keeps the packets for the picture's end */
+	struct Rows {
+		int first, end;
+		bool keeps;
+	};
+	static constexpr Rows ALL{ 0, HEIGHT, true };
+	void draw_sent();
+	template <typename Part> void halves(const Part &part);
+	void end_rows(const Rows &rows);
 	void end_picture(uint32_t frame, uint64_t marker);
 	void draw(const std::array<uint64_t, PACKET> &packet, const std::array<int32_t, 4> &clip,
-	          Pass pass = Pass::IN_TURN);
+	          Pass pass = Pass::IN_TURN, const Rows &rows = ALL);
 	/* Above the board's resolution: a packet put into the scene, the
 	 * scene of a picture finished */
 	void scene_packet(const std::array<uint64_t, PACKET> &packet);
@@ -352,6 +360,7 @@ private:
 	std::shared_ptr<const D3plusScene> m_last_scene;
 	std::shared_ptr<const std::vector<uint8_t>> m_gpu_sheet, m_gpu_table;
 	std::shared_ptr<const std::vector<uint16_t>> m_gpu_palette;
+	std::unique_ptr<Worker> m_helper;
 	/* The last member: its thread ends first */
 	std::unique_ptr<Worker> m_drawing;
 };

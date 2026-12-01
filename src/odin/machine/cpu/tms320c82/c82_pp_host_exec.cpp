@@ -1260,7 +1260,7 @@ C82Pp::write_slow(C82PpCode &c, const C82PpSlow &s, std::vector<uint32_t> &stops
 	c.jump_back(s.back);
 }
 
-#else
+#elif !defined(ODIN_HOST_AARCH64)
 
 void
 C82Pp::write_memory(C82PpCode &, const BlockStep &, unsigned, bool, std::vector<C82PpSlow> &, std::vector<uint32_t> &)

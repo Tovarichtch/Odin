@@ -29,6 +29,7 @@
 #include <bit>
 #include <cmath>
 #include <limits>
+#include <thread>
 #if defined(__AVX__) || defined(__SSE4_1__)
 #include <immintrin.h>
 #endif
@@ -164,8 +165,11 @@ texels(const Lanes &u, const Lanes &v, uint32_t x0, uint32_t y0, uint32_t *tx, u
 
 D3plus::D3plus()
 	: m_sheet(size_t{ SHEET_W } * SHEET_H, 0), m_drawn(size_t{ WIDTH } * HEIGHT, BLACK),
-	  m_shown(size_t{ WIDTH } * HEIGHT, BLACK), m_depth(size_t{ WIDTH } * HEIGHT, FAR),
-	  m_near_2d(size_t{ WIDTH } * HEIGHT, FAR), m_drawing(std::make_unique<Worker>())
+	  m_shown(size_t{ WIDTH } * HEIGHT, BLACK), m_under(size_t{ WIDTH } * HEIGHT, BLACK),
+	  m_depth(size_t{ WIDTH } * HEIGHT, FAR),
+	  m_near_2d(size_t{ WIDTH } * HEIGHT, FAR),
+	  m_helper(std::thread::hardware_concurrency() >= 4 ? std::make_unique<Worker>() : nullptr),
+	  m_drawing(std::make_unique<Worker>())
 {
 	m_s.clip = { -256, 255, -192, 192 };
 }
@@ -288,14 +292,58 @@ D3plus::next_picture()
 	m_s.drawn_marker = m_s.markers - m_s.waiting_markers + 1;
 }
 
+/* Both halves draw every packet, in order */
+void
+D3plus::draw_sent()
+{
+	for (size_t at = 0; at < m_sent.size();) {
+		size_t end = at;
+
+		while (end < m_sent.size() && !m_sent[end].end)
+			end++;
+		if (end > at)
+			halves([this, at, end](const Rows &rows) {
+				for (size_t i = at; i < end; i++)
+					draw(m_sent[i].packet, m_sent[i].clip, Pass::IN_TURN, rows);
+			});
+		if (end < m_sent.size()) {
+			halves([this](const Rows &rows) { end_rows(rows); });
+			end_picture(m_sent[end].frame, m_sent[end].marker);
+			end++;
+		}
+		at = end;
+	}
+}
+
+template <typename Part>
+void
+D3plus::halves(const Part &part)
+{
+	if (!m_helper) {
+		part(ALL);
+		return;
+	}
+	m_helper->post([&part] { part(Rows{ HEIGHT / 2, HEIGHT, false }); });
+	part(Rows{ 0, HEIGHT / 2, true });
+	m_helper->wait();
+}
+
+void
+D3plus::end_rows(const Rows &rows)
+{
+	const auto from = m_drawn.begin() + static_cast<std::ptrdiff_t>(size_t{ WIDTH } * rows.first);
+
+	std::copy(from, from + static_cast<std::ptrdiff_t>(size_t{ WIDTH } * (rows.end - rows.first)),
+	          m_under.begin() + static_cast<std::ptrdiff_t>(size_t{ WIDTH } * rows.first));
+	for (const Kept &kept : m_kept)
+		draw(kept.packet, kept.clip, Pass::LATE, rows);
+	for (const Kept &kept : m_kept)
+		draw(kept.packet, kept.clip, Pass::PANEL, rows);
+}
+
 void
 D3plus::end_picture(uint32_t frame, uint64_t marker)
 {
-	m_under = m_drawn;
-	for (const Kept &kept : m_kept)
-		draw(kept.packet, kept.clip, Pass::LATE);
-	for (const Kept &kept : m_kept)
-		draw(kept.packet, kept.clip, Pass::PANEL);
 	m_kept.clear();
 	if (!m_frames.empty()) {
 		char path[1024];
@@ -367,13 +415,7 @@ D3plus::send()
 	m_queued.clear();
 	m_end_sent = m_end_queued;
 	m_end_queued = false;
-	m_drawing->post([this] {
-		for (const Job &job : m_sent)
-			if (job.end)
-				end_picture(job.frame, job.marker);
-			else
-				draw(job.packet, job.clip);
-	});
+	m_drawing->post([this] { draw_sent(); });
 }
 
 void
@@ -405,7 +447,8 @@ D3plus::finished()
  * w8 y + w18, V = w14 x + w16 y + w22, Q = w10 x + w12 y + w20; w2 >> 8 the
  * texture's address, w4 its depth */
 void
-D3plus::draw(const std::array<uint64_t, PACKET> &packet, const std::array<int32_t, 4> &clip, Pass pass)
+D3plus::draw(const std::array<uint64_t, PACKET> &packet, const std::array<int32_t, 4> &clip, Pass pass,
+             const Rows &rows)
 {
 	const auto word = [&packet](unsigned i) {
 		return static_cast<uint32_t>(i & 1 ? packet[i / 2] : packet[i / 2] >> 32);
@@ -467,7 +510,8 @@ D3plus::draw(const std::array<uint64_t, PACKET> &packet, const std::array<int32_
 	 * last one winning: on the cabinet a shadow over a shadow is no darker
 	 * (DEDUCED: the chip never reads its picture back) */
 	if (!late && level && tested) {
-		m_kept.push_back({ packet, clip });
+		if (rows.keeps)
+			m_kept.push_back({ packet, clip });
 		return;
 	}
 	if (late && (qa == 0.0 && qb == 0.0) != panel)
@@ -501,7 +545,7 @@ D3plus::draw(const std::array<uint64_t, PACKET> &packet, const std::array<int32_
 	/* The lines the tests below can let through: in the rectangle and
 	 * the picture, at or under top and at or over bottom (no bound from
 	 * a NaN, which fails no test) */
-	int high = std::min(ymax, 192), low = std::max(ymin, -191);
+	int high = std::min({ ymax, 192, 192 - rows.first }), low = std::max({ ymin, -191, 193 - rows.end });
 
 	if (top < 192.0)
 		high = top >= -191.0 ? std::min(high, static_cast<int>(std::floor(top))) : -192;

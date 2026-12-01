@@ -30,6 +30,10 @@
 #include "odin/machine/cpu/tms320c82/c82_pp.hpp"
 #include "odin/machine/cpu/tms320c82/tms320c82.hpp"
 
+#if defined(ODIN_HOST_AARCH64)
+#include "odin/machine/core/arm64_encode.hpp"
+#endif
+
 /* The PP's prepared blocks in host code: each step written as run_block()
  * does it, in its order, with what it knows already as constants, and the
  * execute stage's handler of the interpreter called (exec<FORM>). The end of
@@ -39,7 +43,7 @@ namespace odin {
 
 namespace {
 
-#if defined(ODIN_HOST_X86_64)
+#if defined(ODIN_HOST_X86_64) || defined(ODIN_HOST_AARCH64)
 
 /* Whether the execute stage of `in` may write memory, by the handler
  * a step calls (or its slow path, or comm_written): a store, comm written
@@ -124,7 +128,7 @@ C82PpCode::C82PpCode() : HostCode(SIZE), m_enter(nullptr)
 bool
 C82PpCode::usable() const
 {
-#if defined(ODIN_HOST_X86_64)
+#if defined(ODIN_HOST_X86_64) || defined(ODIN_HOST_AARCH64)
 	return HostCode::usable();
 #else
 	return false;
@@ -238,6 +242,23 @@ C82PpCode::swap32(uint8_t reg)
 	bytes({ 0x0F, static_cast<uint8_t>(0xC8 | (reg & 7)) });	/* bswap reg */
 }
 
+#elif defined(ODIN_HOST_AARCH64)
+
+/* The way in keeps the PP in x19 (way_in), the words fetched in x21 and the
+ * cycles left in x20, then branches to the step; the way back returns x0 */
+void
+C82PpCode::clear()
+{
+	writable();
+	way_in();
+	copy(HOST, X2, true);
+	copy(LEFT, X3, true);
+	way_in_end();
+	way_out();
+	m_enter = reinterpret_cast<uint64_t (*)(void *, const uint8_t *, const uint8_t *, int64_t)>(m_code);
+	ready();
+}
+
 #else
 
 void C82PpCode::clear() {}
@@ -326,6 +347,24 @@ C82Pp::write_frame(C82PpCode &c, uint32_t pc, uint32_t ipa, uint32_t ipe, uint32
 	c.word(ipe);
 	c.op_mem(0xC7, 0, C::PP, at(&m_protect));				/* mov dword [protect], ... */
 	c.word(protect);
+#elif defined(ODIN_HOST_AARCH64)
+	using C = C82PpCode;
+	const auto at = [this](const void *member) { return HostCode::place_in(this, member); };
+	const int32_t ADDR = HostCode::place_in(&m_stages[0], &m_stages[0].addr);
+
+	c.move(C::X0, pc);
+	c.store(C::X0, C::PP, at(&m_pc), 4);
+	c.load(C::X0, C::PP, at(&m_nat_until), 8);
+	c.emit(arm64::SUB | arm64::WIDE | (C::LEFT << 16) | (C::X0 << 5) | C::X0);
+	c.store(C::X0, C::PP, at(&m_cycles), 8);
+	c.load(C::X0, C::PP, at(&m_sa), 8);
+	c.move(C::X1, ipa);
+	c.store(C::X1, C::X0, ADDR, 4);
+	c.load(C::X0, C::PP, at(&m_se), 8);
+	c.move(C::X1, ipe);
+	c.store(C::X1, C::X0, ADDR, 4);
+	c.move(C::X0, protect);
+	c.store(C::X0, C::PP, at(&m_protect), 4);
 #else
 	(void)c;
 	(void)pc;
@@ -732,6 +771,352 @@ C82Pp::write_native(Block &b)
 		c.move_quad(C::RCX, reinterpret_cast<uintptr_t>(&b));
 		c.op_mem(0x89, C::RCX, C::PP, NAT_BLOCK, true);			/* mov [m_nat_block], rcx */
 		c.move_word(C::RAX, end.code);
+		c.jump_back(c.leave());
+	}
+	c.ready();
+	if (!checked)
+		mark_lines(b);
+#elif defined(ODIN_HOST_AARCH64)
+	using namespace arm64;
+
+	if (!m_native)
+		return;
+	if (!m_code) {
+		m_code = std::make_unique<C82PpCode>();
+		m_nat_enter = m_code->enter();
+		const Tms320c82::RamMap map = m_chip.ram_map();
+
+		for (uint32_t i = 0; i < m_nat_internal.size(); i++)
+			m_nat_internal[i] = map.internal[i] == map.dcache ? int16_t{ -1 } : map.internal[i];
+	}
+
+	C82PpCode &c = *m_code;
+
+	if (!c.usable()) {
+		m_native = false;
+		return;
+	}
+	if (!c.room())
+		return;
+	c.writable();
+
+	using C = C82PpCode;
+	const auto at = [this](const void *member) { return HostCode::place_in(this, member); };
+	const int32_t R = at(m_r.data()), EXTRA = at(&m_extra), WRITTEN = at(&m_written), PC_WRITTEN = at(&m_pc_written),
+	              LC_WRITTEN = at(&m_lc_written), PC = at(&m_pc), CYCLES = at(&m_cycles), BACK = at(m_nat_back),
+	              UNTIL = at(&m_nat_until), LEFT = at(&m_nat_left),
+	              NEW_PC = at(&m_new_pc), NEW_PC_BITS = at(&m_new_pc_bits), NAT_NEXT = at(&m_nat_next),
+	              NAT_PC = at(&m_nat_pc), NAT_BLOCK = at(&m_nat_block), HALTED = at(&m_halted), INTFLG = at(&m_intflg),
+	              INTEN = at(&m_inten), ENDS = at(m_ends.data()), PARK_CYCLES = at(&m_park.cycles),
+	              MEASURING = at(&m_park.measuring), FLOW_PC = at(&m_flow.pc), FLOW_B = at(&m_flow.b),
+	              FLOW_I = at(&m_flow.i), FLOW_EA = at(m_flow.e_ea), FLOW_LEFT = at(&m_flow.left),
+	              FLOWING = at(&m_flowing), RESUME = at(&m_resume), ALONE = at(&m_alone);
+	const Block::Successor &model = b.successors[0];
+	const int32_t S_BLOCK = HostCode::place_in(&model, &model.block), S_PC = HostCode::place_in(&model, &model.pc),
+	              S_CODE = HostCode::place_in(&model, &model.code), S_HOST = HostCode::place_in(&model, &model.host),
+	              S_SLOT = HostCode::place_in(&model, &model.slot), DEAD = HostCode::place_in(&b, &b.dead),
+	              B_ENDS = HostCode::place_in(&b, b.ends.data()), B_F0 = HostCode::place_in(&b, &b.f0),
+	              B_SPAN = HostCode::place_in(&b, &b.span);
+	const auto ea = [&](unsigned slot, unsigned x) { return at(&m_nat_ea[slot][x]); };
+	const auto rrr = [&c](uint32_t code, uint8_t rd, uint8_t rn, uint8_t rm) {
+		c.emit(code | (uint32_t{ rm } << 16) | (uint32_t{ rn } << 5) | rd);
+	};
+	const auto test_left = [&c] { c.emit(SUBS_VALUE | WIDE | (C::LEFT << 5) | C::ZR); };
+	struct End {
+		HostCode::Jump jump;
+		uint32_t code;
+	};
+	std::vector<End> ends;
+	std::vector<C82PpSlow> slow;
+	std::vector<uint32_t> stops;
+	const bool checked = b.f0 < 0x02000000u;
+	bool after_write = false;
+	bool by_sub = false;
+	struct Entry {
+		unsigned k;
+		uint32_t jle;
+	};
+	std::vector<Entry> entries;
+
+	b.entries.assign(b.n, 0);
+	for (unsigned k = 0; k < b.n; k++) {
+		const BlockStep &st = b.steps[k];
+		const unsigned flags = st.flags;
+		const uint32_t pc = (b.f0 + 8 * k) | b.bits;
+		const unsigned sa = k & 1, se = sa ^ 1;
+
+		const bool dead_check = after_write && !checked;
+
+		b.entries[k] = c.here();
+		if (dead_check) {
+			c.move(C::X0, reinterpret_cast<uintptr_t>(&b.dead), true);
+			c.load(C::X0, C::X0, 0, 1);
+			ends.push_back({ c.jump_if_zero(C::X0, false), k << 8 | END_CHANGED });
+		}
+		after_write = may_write(*st.ein);
+		if (by_sub && !dead_check)
+			entries.push_back({ k, c.here() });
+		else
+			test_left();
+		ends.push_back({ c.jump_if(C::LE), k << 8 | END_SLICE });
+		if (checked) {
+			c.load(C::X0, C::HOST, static_cast<int64_t>(8 * k), 8);
+			c.move(C::X1, st.raw, true);
+			rrr(SUBS | WIDE, C::ZR, C::X0, C::X1);
+			ends.push_back({ c.jump_if(C::NE), k << 8 | END_CHANGED });
+		}
+		const unsigned plan = st.form != C82PpInsn::FORM_NOP && !(b.wait && (flags & MEMORY)) ? exec_plan(st) : 0;
+		const bool handler = st.form != C82PpInsn::FORM_NOP && !(plan & PLAN_WRITTEN);
+
+		if (st.form != C82PpInsn::FORM_NOP && may_signal(*st.ein, *st.eop)) {
+			c.load(C::X0, C::PP, ALONE, 1);
+			ends.push_back({ c.jump_if_zero(C::X0, false), k << 8 | END_STOP });
+		}
+		if (flags & MEMORY) {
+			write_memory(c, st, k, handler, slow, stops);
+			for (uint32_t from : stops)
+				ends.push_back({ HostCode::Jump{ from }, k << 8 | END_STOP });
+			stops.clear();
+		}
+		if (b.wait) {
+			c.load(C::X0, C::PP, PARK_CYCLES, 4);
+			c.add_value(C::X0, C::X0, 1, false);
+			c.store(C::X0, C::PP, PARK_CYCLES, 4);
+		}
+		if (flags & LOOP_END) {
+			c.copy(C::X0, C::PP, true);
+			c.move(C::X1, pc);
+			c.call_to(reinterpret_cast<uintptr_t>(&C82Pp::loop_before));
+		}
+		for (unsigned x = 0; x < st.axfers; x++) {
+			const C82PpOp::Agen &g = st.agen[x];
+			const bool back = st.wb_slot[x] != 0xFF;
+
+			c.load(C::X0, C::PP, R + 4 * g.base_slot, 4);
+			if (g.index_slot == c82_pp_regs::ZERO) {
+				const uint32_t index = (((0u + g.offset) << g.shift) ^ (0u - g.neg)) + g.neg;
+
+				if (index)
+					c.add_value(C::X2, C::X0, index, false);
+				c.store(g.pre && index ? C::X2 : C::X0, C::PP, ea(sa, x), 4);
+				if (back)
+					c.store(index ? C::X2 : C::X0, C::PP, BACK + 4 * static_cast<int32_t>(x), 4);
+				continue;
+			}
+			c.load(C::X1, C::PP, R + 4 * g.index_slot, 4);
+			if (g.offset)
+				c.add_value(C::X1, C::X1, g.offset, false);
+			if (g.shift)
+				c.emit(lsl(g.shift) | (C::X1 << 5) | C::X1);
+			if (g.neg)
+				rrr(SUB, C::X1, C::ZR, C::X1);
+			rrr(ADD, C::X2, C::X0, C::X1);
+			c.store(g.pre ? C::X2 : C::X0, C::PP, ea(sa, x), 4);
+			if (back)
+				c.store(C::X2, C::PP, BACK + 4 * static_cast<int32_t>(x), 4);
+		}
+		const uint32_t ipa = k >= 1 ? pc - 8 : b.ipa, ipe = k >= 2 ? pc - 16 : k == 1 ? b.ipa : b.ipe;
+		const bool frame = (flags & SPECIAL) && (handler || (plan & (PLAN_COMM_READ | PLAN_COMM_WRITE)));
+		const bool branch = (flags & BRANCH) && (handler || writes_pc(*st.ein));
+
+		if (frame)
+			write_frame(c, pc, ipa, ipe, st.eop->protect());
+		if (handler ? (flags & (SPECIAL | CAREFUL | BRANCH | LOOP_END)) : (flags & CAREFUL))
+			c.store(C::ZR, C::PP, WRITTEN, 8);
+		if (handler ? (flags & (SPECIAL | CAREFUL | BRANCH | LOOP_END)) : branch)
+			c.store(C::ZR, C::PP, PC_WRITTEN, 1);
+		if (handler ? (flags & (SPECIAL | CAREFUL | BRANCH | LOOP_END)) : (flags & LOOP_END))
+			c.store(C::ZR, C::PP, LC_WRITTEN, 4);
+
+		const bool written = (plan & PLAN_WRITTEN) && write_exec(c, st, k, pc, ipa, ipe, (flags & SPECIAL) && !frame, slow);
+
+		if (st.form != C82PpInsn::FORM_NOP && !written) {
+			c.copy(C::X0, C::PP, true);
+			c.move(C::X1, reinterpret_cast<uintptr_t>(st.eop), true);
+			c.move(C::X2, reinterpret_cast<uintptr_t>(st.ein), true);
+			c.add_value(C::X3, C::PP, ea(se, 0));
+			c.call_to(reinterpret_cast<uintptr_t>(EXEC[st.form]));
+		}
+		for (unsigned x = 0; x < st.axfers; x++) {
+			if (st.wb_slot[x] == 0xFF)
+				continue;
+
+			HostCode::Jump skip{ 0 };
+			const unsigned code = st.agen[x].wb;
+
+			if (flags & CAREFUL) {
+				c.load(C::X0, C::PP, WRITTEN, 8);
+				/* tbnz x0, code */
+				c.emit(0x37000000u | ((code >> 5) & 1) << 31 | (code & 31) << 19 | C::X0);
+				skip = HostCode::Jump{ c.here() - 4 };
+			}
+			c.load(C::X0, C::PP, BACK + 4 * static_cast<int32_t>(x), 4);
+			if (st.wb_keep[x] != ~0u)
+				c.and_value(C::X0, C::X0, st.wb_keep[x], C::X16);
+			c.store(C::X0, C::PP, R + 4 * st.wb_slot[x], 4);
+			if (flags & CAREFUL) {
+				c.load(C::X16, C::PP, WRITTEN, 8);
+				c.move(C::X17, c82_pp_regs::WRITE_MARK[code], true);
+				rrr(ORR | WIDE, C::X16, C::X16, C::X17);
+				c.store(C::X16, C::PP, WRITTEN, 8);
+				c.bind(skip);
+			}
+		}
+		if ((flags & MEMORY) && !written) {
+			c.load(C::X0, C::PP, EXTRA, 4);
+			rrr(SUB | WIDE, C::LEFT, C::LEFT, C::X0);
+			c.store(C::ZR, C::PP, EXTRA, 4);
+		}
+		c.emit(SUBS_VALUE | WIDE | (1 << 10) | (C::LEFT << 5) | C::LEFT);
+		by_sub = !branch && !(flags & (LOOP_END | LAST));
+		if (branch) {
+			c.load(C::X0, C::PP, PC_WRITTEN, 1);
+			ends.push_back({ c.jump_if_zero(C::X0, false), k << 8 | END_BRANCH });
+		}
+		if (flags & LOOP_END) {
+			c.copy(C::X0, C::PP, true);
+			c.move(C::X1, pc);
+			c.call_to(reinterpret_cast<uintptr_t>(&C82Pp::loop_after));
+			ends.push_back({ c.jump_if_zero(C::X0, false), k << 8 | END_LOOP });
+		}
+		if (flags & LAST)
+			ends.push_back({ c.jump_ahead(), k << 8 | END_LAST });
+	}
+	for (const Entry &e : entries) {
+		b.entries[e.k] = c.here();
+		test_left();
+		c.jump_back(e.jle);
+	}
+	for (const C82PpSlow &s : slow) {
+		write_slow(c, s, stops);
+		for (uint32_t from : stops)
+			ends.push_back({ HostCode::Jump{ from }, s.k << 8 | END_STOP });
+		stops.clear();
+	}
+	for (End end : ends) {
+		const unsigned j = end.code >> 8, why = end.code & 0xFF;
+		const uint32_t pc = (b.f0 + 8 * j) | b.bits;
+		const int8_t g = b.steps[j].g_change;
+		std::vector<HostCode::Jump> out;
+
+		c.bind(end.jump);
+		static_assert(END_DONE != END_SLICE && END_DONE > END_LAST);
+		if (why == END_SLICE) {
+			const unsigned xfers = b.ops[j].xfers;
+
+			c.load(C::X0, C::PP, HALTED, 1);
+			out.push_back(c.jump_if_zero(C::X0, false));
+			c.move(C::X0, pc);
+			c.store(C::X0, C::PP, FLOW_PC, 4);
+			c.move(C::X0, reinterpret_cast<uintptr_t>(&b), true);
+			c.store(C::X0, C::PP, FLOW_B, 8);
+			c.move(C::X0, j - 1);
+			c.store(C::X0, C::PP, FLOW_I, 4);
+			if (xfers) {
+				c.load(C::X0, C::PP, ea((j & 1) ^ 1, 0), xfers > 1 ? 8 : 4);
+				c.store(C::X0, C::PP, FLOW_EA, 8);
+			} else {
+				c.store(C::ZR, C::PP, FLOW_EA, 8);
+			}
+			c.store(C::LEFT, C::PP, FLOW_LEFT, 8);
+			c.move(C::X0, pc);
+			c.store(C::X0, C::PP, PC, 4);
+			c.load(C::X0, C::PP, UNTIL, 8);
+			rrr(SUB | WIDE, C::X0, C::X0, C::LEFT);
+			c.store(C::X0, C::PP, CYCLES, 8);
+			c.move(C::X0, 1);
+			c.store(C::X0, C::PP, FLOWING, 1);
+			c.move(C::X0, c.address(b.entries[j]), true);
+			c.store(C::X0, C::PP, RESUME, 8);
+			c.move(C::X0, j << 8 | static_cast<uint32_t>(END_DONE));
+			c.jump_back(c.leave());
+			for (const HostCode::Jump &jump : out)
+				c.bind(jump);
+			out.clear();
+			end.code = j << 8 | END_STOP;
+		}
+		if (why == END_BRANCH || why == END_LOOP || why == END_LAST) {
+			if (why == END_LAST) {
+				c.move(C::X2, g >= 0 ? (((pc + 8) & ~2u) | static_cast<uint32_t>(g) << 1) : pc + 8);
+			} else {
+				if (why == END_LOOP) {
+					c.load(C::X2, C::PP, NAT_NEXT, 4);
+				} else {
+					c.load(C::X1, C::PP, NEW_PC_BITS, 4);
+					rrr(ORN, C::X1, C::ZR, C::X1);
+					c.emit(AND_VALUE | (1 << 10) | (C::X1 << 5) | C::X1);	/* and w1, w1, 3 */
+					c.load(C::X2, C::PP, NEW_PC, 4);
+					c.emit(ORR_VALUE | (30 << 16) | (0 << 10) | (C::X1 << 5) | C::X10);	/* orr w10, w1, 4 */
+					rrr(0x0A200000, C::X2, C::X2, C::X10);			/* bic w2, w2, w10 */
+					c.move(C::X10, pc);
+					rrr(AND, C::X10, C::X10, C::X1);
+					rrr(ORR, C::X2, C::X2, C::X10);
+				}
+				if (g >= 0) {
+					c.and_value(C::X2, C::X2, ~2u, C::X16);
+					if (g)
+						c.emit(ORR_VALUE | (31 << 16) | (0 << 10) | (C::X2 << 5) | C::X2);	/* orr w2, w2, 2 */
+				}
+			}
+			c.store(C::X2, C::PP, NAT_PC, 4);
+			test_left();
+			out.push_back(c.jump_if(C::LE));
+			if (b.wait) {
+				c.load(C::X0, C::PP, MEASURING, 1);
+				out.push_back(c.jump_if_zero(C::X0, false));
+			}
+			c.load(C::X0, C::PP, HALTED, 1);
+			out.push_back(c.jump_if_zero(C::X0, false));
+			c.and_value(C::X0, C::X2, ~7u, C::X16);
+			c.move(C::X1, m_wait_pc);
+			rrr(SUBS, C::ZR, C::X0, C::X1);
+			out.push_back(c.jump_if(C::EQ));
+			c.emit(ubfx(1, 1) | (C::X2 << 5) | C::X0);
+			const HostCode::Jump no_g = c.jump_if_zero(C::X0, true);
+			c.load(C::X0, C::PP, INTFLG, 4);
+			c.load(C::X1, C::PP, INTEN, 4);
+			rrr(AND, C::X0, C::X0, C::X1);
+			c.and_value(C::X0, C::X0, ~1u, C::X16);
+			out.push_back(c.jump_if_zero(C::X0, false));
+			c.bind(no_g);
+			c.move(C::X0, reinterpret_cast<uintptr_t>(&b.successors[j]), true);
+			c.load(C::X1, C::X0, S_PC, 4);
+			rrr(SUBS, C::ZR, C::X1, C::X2);
+			out.push_back(c.jump_if(C::NE));
+			c.load(C::X1, C::X0, S_BLOCK, 8);
+			out.push_back(c.jump_if_zero(C::X1, true, true));
+			c.load(C::X3, C::X1, DEAD, 1);
+			out.push_back(c.jump_if_zero(C::X3, false));
+			for (unsigned n = 0; n < 3; n++) {
+				/* ends_hold() */
+				c.load(C::X3, C::PP, ENDS + 4 * static_cast<int32_t>(n), 4);
+				c.load(C::X9, C::X1, B_ENDS + 4 * static_cast<int32_t>(n), 4);
+				rrr(SUBS, C::ZR, C::X3, C::X9);
+				const HostCode::Jump same = c.jump_if(C::EQ);
+				c.emit(SUBS_VALUE | (1 << 10) | (C::X9 << 5) | C::ZR);
+				out.push_back(c.jump_if(C::NE));
+				c.load(C::X9, C::X1, B_F0, 4);
+				rrr(SUB, C::X3, C::X3, C::X9);
+				c.load(C::X9, C::X1, B_SPAN, 4);
+				rrr(SUBS, C::ZR, C::X3, C::X9);
+				out.push_back(c.jump_if(C::LO));
+				c.bind(same);
+			}
+			c.load(C::X1, C::X0, S_CODE, 8);
+			out.push_back(c.jump_if_zero(C::X1, true, true));
+			/* ldrsw x10, [x0 + slot] */
+			c.emit(0xB9800000u | (static_cast<uint32_t>(S_SLOT / 4) << 10) | (C::X0 << 5) | C::X10);
+			c.load(C::X11, C::PP, ea(j & 1, 0), 8);
+			c.emit(indexed(STR_X) | (C::X10 << 16) | (C::PP << 5) | C::X11);
+			c.load(C::HOST, C::X0, S_HOST, 8);
+			c.emit(BR | (C::X1 << 5));
+			for (const HostCode::Jump &jump : out)
+				c.bind(jump);
+		}
+		c.store(C::LEFT, C::PP, LEFT, 8);
+		c.move(C::X1, reinterpret_cast<uintptr_t>(&b), true);
+		c.store(C::X1, C::PP, NAT_BLOCK, 8);
+		c.move(C::X0, end.code);
 		c.jump_back(c.leave());
 	}
 	c.ready();

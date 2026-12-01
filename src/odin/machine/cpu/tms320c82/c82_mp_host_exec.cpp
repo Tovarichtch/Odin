@@ -26,8 +26,9 @@
 /* The bodies of the MP's steps written in x86-64 (the frame around them:
  * c82_mp_host.cpp). Each does what its handler (c82_mp_ops.cpp) does, in
  * the same order, for the cases it takes; any other case jumps out of the
- * line to the handler itself, before anything is written. AArch64 and the
- * other hosts have no blocks: the interpreter runs there. */
+ * line to the handler itself, before anything is written. AArch64:
+ * c82_mp_host_arm64.cpp; other hosts have no blocks: the interpreter runs
+ * there. */
 
 #include "odin/machine/cpu/tms320c82/c82_mp_host.hpp"
 
@@ -1119,7 +1120,7 @@ C82Mp::write_float(C82MpCode &c, const std::vector<BlockStep> &steps, unsigned k
 	return true;
 }
 
-#else
+#elif !defined(ODIN_HOST_AARCH64)
 
 void
 C82Mp::write_branch(C82MpCode &, const BlockStep &)
