@@ -245,6 +245,13 @@ VkGraphics::make_swapchain()
 
 	m_fn.vkGetPhysicalDeviceSurfaceCapabilitiesKHR(m_card->gpu(), m_card->surface(), &caps);
 	SDL_GetWindowSizeInPixels(m_window, &w, &h);
+#if defined(__ANDROID__)
+	/* The images the window's size, as it is seen: Android turns them */
+	if (caps.supportedTransforms & VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR) {
+		caps.currentExtent.width = UINT32_MAX;
+		caps.currentTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
+	}
+#endif
 	m_extent = caps.currentExtent.width != UINT32_MAX ? caps.currentExtent :
 	           VkExtent2D{ std::clamp(static_cast<uint32_t>(w), caps.minImageExtent.width, caps.maxImageExtent.width),
 	                       std::clamp(static_cast<uint32_t>(h), caps.minImageExtent.height, caps.maxImageExtent.height) };
@@ -339,7 +346,12 @@ VkGraphics::show_window()
 
 	const VkPresentInfoKHR present{ VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, nullptr, 1, &m_drawn[index], 1, &m_swapchain,
 	                                &index, nullptr };
-	const VkResult result = m_fn.vkQueuePresentKHR(m_card->queue(), &present);
+	VkResult result = m_fn.vkQueuePresentKHR(m_card->queue(), &present);
+#if defined(__ANDROID__)
+	/* Android turns the images itself; a new size remakes the chain */
+	if (result == VK_SUBOPTIMAL_KHR)
+		result = VK_SUCCESS;
+#endif
 	if (result == VK_SUBOPTIMAL_KHR || result == VK_ERROR_OUT_OF_DATE_KHR)
 		m_remake = true;
 	else if (result != VK_SUCCESS)

@@ -216,6 +216,38 @@ jobs:
           path: out/odin-${{ env.VERSION }}-windows-x86_64.zip
           retention-days: 7
 
+  android:
+    name: Android arm64 (APK)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+          # No wrapper is run: SDL's, unknown to it, would stop the build
+          validate-wrappers: false
+
+      - name: Build
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y glslang-tools gawk
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          gradle -p dist/android --no-daemon assembleRelease
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-arm64-apk
+          path: dist/android/build/outputs/apk/release/odin-release.apk
+          retention-days: 7
+
   release:
     name: Publish release
     if: startsWith(github.ref, 'refs/tags/v')
@@ -227,6 +259,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
+          pattern: odin-*
           merge-multiple: true
 
       # The artwork pack (titles and bezels), kept in the draft release
@@ -265,6 +298,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
+          pattern: odin-*
           merge-multiple: true
 
       - name: Name the files without the commit

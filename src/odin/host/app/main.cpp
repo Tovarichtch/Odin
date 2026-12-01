@@ -53,8 +53,8 @@
 
 #if defined(__ANDROID__)
 /* SDL's activity calls SDL_main in the library */
-#include <algorithm>
-#include <functional>
+#include <fstream>
+#include <set>
 #include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_main.h>
 #include <sched.h>
@@ -291,46 +291,34 @@ games_test_list()
 }
 
 #if defined(__ANDROID__)
-/* The board runs on one thread, the drawing on another: both kept off the
- * slow cores of the phone (big.LITTLE), where Android may put them. The
- * threads made after this one (drawing, sound) take the same cores. */
+/* The board and the drawing kept off the slow cores of the phone, where
+ * Android may put them; the threads made after take the same cores */
 void
 keep_to_fast_cores()
 {
-	const long count = sysconf(_SC_NPROCESSORS_CONF);
 	std::vector<long> speeds;
+	std::set<long> tiers;
 
-	for (long cpu = 0; cpu < count && cpu < CPU_SETSIZE; cpu++) {
-		char path[96];
+	for (long cpu = 0, count = sysconf(_SC_NPROCESSORS_CONF); cpu < count && cpu < CPU_SETSIZE; cpu++) {
 		long khz = 0;
 
-		std::snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu%ld/cpufreq/cpuinfo_max_freq", cpu);
-		if (std::FILE *const file = std::fopen(path, "r")) {
-			if (std::fscanf(file, "%ld", &khz) != 1)
-				khz = 0;
-			std::fclose(file);
-		}
+		std::ifstream("/sys/devices/system/cpu/cpu" + std::to_string(cpu) + "/cpufreq/cpuinfo_max_freq") >> khz;
 		speeds.push_back(khz);
+		if (khz > 0)
+			tiers.insert(khz);
 	}
-	std::vector<long> tiers(speeds);
-	std::sort(tiers.begin(), tiers.end(), std::greater<long>());
-	tiers.erase(std::unique(tiers.begin(), tiers.end()), tiers.end());
-	tiers.erase(std::remove(tiers.begin(), tiers.end(), 0L), tiers.end());
 	if (tiers.size() < 2)
 		return;
 	/* Two kinds of cores: the big ones; three or more: the two fastest */
-	const long least = tiers.size() >= 3 ? tiers[1] : tiers[0];
+	const long least = tiers.size() >= 3 ? *++tiers.rbegin() : *tiers.rbegin();
 	cpu_set_t set;
-	int kept = 0;
 
 	CPU_ZERO(&set);
 	for (size_t cpu = 0; cpu < speeds.size(); cpu++)
-		if (speeds[cpu] >= least) {
+		if (speeds[cpu] >= least)
 			CPU_SET(cpu, &set);
-			kept++;
-		}
 	if (sched_setaffinity(0, sizeof(set), &set) == 0)
-		std::printf("cpu: kept to the %d cores of %ld MHz and more\n", kept, least / 1000);
+		std::printf("cpu: kept to the %d cores of %ld MHz and more\n", CPU_COUNT(&set), least / 1000);
 }
 #endif
 
@@ -346,9 +334,6 @@ main(int argc, char **argv)
 #if defined(__ANDROID__)
 	/* The back key comes as a key, not as the end of the activity */
 	SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
-	/* Either way up, as the phone is held (the lock of the rotation kept):
-	 * the menus and the touch pad lay themselves out for the window */
-	SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight Portrait");
 #endif
 	/* With the OpenGL driver of Intel loaded, a process of Windows ends
 	 * without what its buffers still hold: it goes out here. */
@@ -366,8 +351,7 @@ main(int argc, char **argv)
 	odin::start_log(options);
 	odin::print_banner();
 #if defined(__ANDROID__)
-	/* Before the drawing thread, which takes the same cores; after the
-	 * log, which tells them */
+	/* Before the drawing thread, which takes the same cores */
 	odin::keep_to_fast_cores();
 #endif
 	if (parsed != odin::Parsed::RUN) {

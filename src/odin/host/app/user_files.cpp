@@ -44,7 +44,7 @@ namespace odin {
 namespace {
 
 /* The folder of the executable of Odin; empty when it cannot be told */
-[[maybe_unused]] std::string
+std::string
 executable_folder()
 {
 	std::error_code error;
@@ -75,42 +75,13 @@ executable_folder()
 
 } /* namespace */
 
+std::string
+program_folder()
+{
 #if defined(__ANDROID__)
-/* Android: the folder the activity chose (shared storage, Odin/), where the
- * roms, the artwork, the settings and the log are; the data of the APK
- * (odin-games.json, the filters) unpacked by the activity in its own */
-std::string
-program_folder()
-{
+	/* The folder the activity chose (shared storage, Odin/) */
 	return env_text("ODIN_ANDROID_FOLDER");
-}
-
-std::vector<std::string>
-program_data_folders()
-{
-	std::vector<std::string> folders;
-
-	for (const char *variable : { "ODIN_ANDROID_DATA", "ODIN_ANDROID_FOLDER" })
-		if (const std::string folder = env_text(variable); !folder.empty())
-			folders.push_back(folder);
-	return folders;
-}
-
-std::string
-user_data_dir()
-{
-	return program_folder();
-}
-
-std::string
-portable_folder()
-{
-	return program_folder();
-}
-#else
-std::string
-program_folder()
-{
+#endif
 	const std::string appimage = env_text("APPIMAGE");
 
 	if (!appimage.empty())
@@ -124,6 +95,11 @@ program_data_folders()
 	const std::string program = program_folder(), exe = executable_folder();
 	std::vector<std::string> folders;
 
+#if defined(__ANDROID__)
+	/* The data of the APK, which the activity unpacks */
+	if (const std::string data = env_text("ODIN_ANDROID_DATA"); !data.empty())
+		folders.push_back(data);
+#endif
 	if (!program.empty())
 		folders.push_back(program);
 	if (!exe.empty())
@@ -156,6 +132,10 @@ portable_folder()
 	const std::string folder = program_folder();
 	std::error_code error;
 
+#if defined(__ANDROID__)
+	/* Android: always that folder */
+	return folder;
+#endif
 	if (folder.empty())
 		return {};
 	for (const char *name : { "portable.txt", "odin.ini" })
@@ -163,7 +143,6 @@ portable_folder()
 			return folder;
 	return {};
 }
-#endif
 
 std::string
 odin_data_dir()
