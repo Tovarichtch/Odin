@@ -40,6 +40,8 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <thread>
+#include <memory>
 #include <utility>
 
 #include "odin/machine/core/state_file.hpp"
@@ -137,10 +139,18 @@ Gaelco3dVideo::Gaelco3dVideo(const std::vector<uint8_t> &rom, std::vector<uint8_
 	  m_texture_end(static_cast<uint32_t>(rom.size() - 1)), m_palette(32768), m_words_of_palette(32768),
 	  m_frame(size_t{ WIDTH } * HEIGHT), m_depth(size_t{ PAIRS } * HEIGHT),
 	  m_colours(size_t{ WIDTH } * HEIGHT, 0xFF000000u), m_picture(size_t{ WIDTH } * HEIGHT, 0xFF000000u),
-	  m_seen(size_t{ WIDTH } * HEIGHT), m_moved(size_t{ WIDTH } * HEIGHT, 1), m_raster(std::make_unique<Worker>())
+	  m_seen(size_t{ WIDTH } * HEIGHT), m_moved(size_t{ WIDTH } * HEIGHT, 1)
 {
+	/* More land on the small cores of a big.LITTLE host */
+	const unsigned bands = std::thread::hardware_concurrency() >= 4 ? 2 : 1;
+
+	m_bands.resize(bands);
+	for (unsigned i = 0; i < bands; i++) {
+		m_bands[i].first = static_cast<int>(HEIGHT * i / bands);
+		m_bands[i].end = static_cast<int>(HEIGHT * (i + 1) / bands);
+		m_bands[i].raster = std::make_unique<Worker>();
+	}
 	m_queued.reserve(BATCH);
-	m_sent.reserve(BATCH);
 	m_line_changed.fill(true);
 	/* Each ROM holds one parity of u and v (sheet 7, IC11-14), in MAME's
 	 * order: odd u even v, odd u odd v, even u even v, even u odd v */
@@ -172,7 +182,8 @@ void
 Gaelco3dVideo::reset()
 {
 	settle();
-	m_count = 0;
+	for (Band &band : m_bands)
+		band.count = 0;
 	/* HEURISTIC: the even lines first */
 	m_field = 0;
 	forget_motion();
@@ -204,71 +215,94 @@ Gaelco3dVideo::send()
 {
 	if (m_queued.empty())
 		return;
-	m_raster->wait();
-	std::swap(m_queued, m_sent);
+	const Batch batch = std::make_shared<const std::vector<uint64_t>>(std::move(m_queued));
+
 	m_queued.clear();
-	m_raster->post([this] {
-		for (const uint64_t entry : m_sent)
-			if (entry == IACK)
-				m_count = 0;
-			else
-				take(static_cast<uint32_t>(entry));
+	m_queued.reserve(BATCH);
+	for (Band &band : m_bands) {
+		band.waiting.push_back(batch);
+		if (band.waiting.size() > BACKLOG)
+			band.raster->wait();
+		if (band.raster->idle())
+			give(band);
+	}
+}
+
+void
+Gaelco3dVideo::give(Band &band)
+{
+	band.taken.clear();
+	std::swap(band.taken, band.waiting);
+	band.raster->post([this, &band] {
+		for (const Batch &batch : band.taken)
+			for (const uint64_t entry : *batch)
+				if (entry == IACK)
+					band.count = 0;
+				else
+					take(band, static_cast<uint32_t>(entry));
 	});
 }
 
 bool
 Gaelco3dVideo::raster_idle() const
 {
-	return m_raster->idle();
+	return std::any_of(m_bands.begin(), m_bands.end(), [](const Band &band) { return band.raster->idle(); });
 }
 
 void
 Gaelco3dVideo::settle()
 {
 	send();
-	m_raster->wait();
-}
-
-void
-Gaelco3dVideo::take(uint32_t data)
-{
-	/* HEURISTIC: the words of a polygon that never ends are dropped */
-	if (m_count == MOST_WORDS)
-		m_count = 0;
-	m_words[m_count++] = data;
-	/* 12 words, then the first corner, then each corner with the slope of
-	 * the edge that ends there (the C31 programs) */
-	if (m_count > HEADER + 2 && (m_count & 1) && last_corner(m_words[m_count - 2])) {
-		polygon();
-		m_count = 0;
+	for (Band &band : m_bands) {
+		band.raster->wait();
+		if (!band.waiting.empty()) {
+			give(band);
+			band.raster->wait();
+		}
 	}
 }
 
 void
-Gaelco3dVideo::polygon()
+Gaelco3dVideo::take(Band &band, uint32_t data)
 {
-	const auto k = [this](unsigned i) { return Tms32031::to_float(m_words[i]); };
+	/* HEURISTIC: the words of a polygon that never ends are dropped */
+	if (band.count == MOST_WORDS)
+		band.count = 0;
+	band.words[band.count++] = data;
+	/* 12 words, then the first corner, then each corner with the slope of
+	 * the edge that ends there (the C31 programs) */
+	if (band.count > HEADER + 2 && (band.count & 1) && last_corner(band.words[band.count - 2])) {
+		polygon(band);
+		band.count = 0;
+	}
+}
+
+void
+Gaelco3dVideo::polygon(Band &band)
+{
+	const std::array<uint32_t, MOST_WORDS> &words = band.words;
+	const auto k = [&words](unsigned i) { return Tms32031::to_float(words[i]); };
 	/* The order of the designer's slide: K0, K8, K7, K5, K4, K2, K1, K9, K6, K3;
 	 * then the palette bank in bits 0-6 (IC86, IC87; the slide leaves bits
 	 * 7-31 unused) and the texture's start */
-	const Plane plane{ k(0), k(6), k(5), k(9), k(4), k(3), k(8), k(2), k(1), k(7), m_words[11], m_words[10] & 0x7F };
+	const Plane plane{ k(0), k(6), k(5), k(9), k(4), k(3), k(8), k(2), k(1), k(7), words[11], words[10] & 0x7F };
 
 	/* Each edge starts at its upper corner; its slope is added at each line
 	 * down */
 	std::array<Edge, MOST_CORNERS> edges;
 	unsigned count = 0;
 	int top = INT_MIN, bottom = INT_MAX;
-	Corner from = corner(m_words[HEADER]);
+	Corner from = corner(words[HEADER]);
 
-	for (unsigned at = HEADER + 1; at + 1 < m_count; at += 2) {
-		const Corner to = corner(m_words[at]);
+	for (unsigned at = HEADER + 1; at + 1 < band.count; at += 2) {
+		const Corner to = corner(words[at]);
 
 		if (from.y != to.y) {
 			const Corner &upper = from.y > to.y ? from : to;
 			const int low = std::min(from.y, to.y);
 
 			edges[count++] = { int64_t{ upper.x } << EDGE_FRACTION,
-				           static_cast<int32_t>(m_words[at + 1]) >> SLOPE_DROP, upper.y, low };
+				           static_cast<int32_t>(words[at + 1]) >> SLOPE_DROP, upper.y, low };
 			top = std::max(top, upper.y);
 			bottom = std::min(bottom, low);
 		}
@@ -277,11 +311,12 @@ Gaelco3dVideo::polygon()
 	if (count < 2)
 		return;
 	if (m_gpu) {
-		outline(plane, edges.data(), count, top, bottom);
+		if (&band == &m_bands[0])
+			outline(plane, edges.data(), count, top, bottom);
 		return;
 	}
 
-	const int first = std::max(TOP - top, 0), end = std::min(TOP - bottom + 1, static_cast<int>(HEIGHT));
+	const int first = std::max(TOP - top, band.first), end = std::min(TOP - bottom + 1, band.end);
 
 	/* The lines of this field, two apart */
 	for (int row = first + ((first ^ static_cast<int>(m_field)) & 1); row < end; row += 2) {
@@ -633,20 +668,23 @@ Gaelco3dVideo::scan_out()
 	if (m_palette_changed)
 		m_line_changed.fill(true);
 	m_palette_changed = false;
-	/* Half the lines are done on the raster's thread, which is idle: each
-	 * line is made from its own words, then the picture from the lines */
+	/* The raster's threads are idle: they share the lines */
 	const bool drawn = std::exchange(m_drawn, false);
+	const size_t parts = m_bands.size() + 1;
+	const auto shared = [this, parts](const auto &job) {
+		for (size_t i = 1; i < parts; i++)
+			m_bands[i - 1].raster->post([&job, i, parts] { job(HEIGHT * i / parts, HEIGHT * (i + 1) / parts); });
+		job(0, HEIGHT / parts);
+		for (Band &band : m_bands)
+			band.raster->wait();
+	};
 
-	m_raster->post([this, shown, drawn] { colour(shown, drawn, HEIGHT / 2, HEIGHT); });
-	colour(shown, drawn, 0, HEIGHT / 2);
-	m_raster->wait();
+	shared([this, shown, drawn](size_t from, size_t to) { colour(shown, drawn, from, to); });
 	if (!m_one_picture) {
 		m_picture = m_colours;
 		return;
 	}
-	m_raster->post([this, shown] { present(shown, HEIGHT / 2, HEIGHT); });
-	present(shown, 0, HEIGHT / 2);
-	m_raster->wait();
+	shared([this, shown](size_t from, size_t to) { present(shown, from, to); });
 }
 
 void
@@ -737,11 +775,11 @@ Gaelco3dVideo::save(StateFile &state)
 {
 	settle();
 
-	const uint32_t counts[] = { m_count, m_field };
+	const uint32_t counts[] = { m_bands[0].count, m_field };
 
 	return state.put(m_frame.data(), static_cast<uint32_t>(m_frame.size() * sizeof(m_frame[0]))) &&
 	       state.put(m_depth.data(), static_cast<uint32_t>(m_depth.size() * sizeof(m_depth[0]))) &&
-	       state.put(m_words) && state.put(counts);
+	       state.put(m_bands[0].words) && state.put(counts);
 }
 
 bool
@@ -752,9 +790,12 @@ Gaelco3dVideo::load(StateFile &state)
 	settle();
 	if (!state.get(m_frame.data(), static_cast<uint32_t>(m_frame.size() * sizeof(m_frame[0]))) ||
 	    !state.get(m_depth.data(), static_cast<uint32_t>(m_depth.size() * sizeof(m_depth[0]))) ||
-	    !state.get(m_words) || !state.get(counts) || counts[0] > MOST_WORDS || counts[1] > 1)
+	    !state.get(m_bands[0].words) || !state.get(counts) || counts[0] > MOST_WORDS || counts[1] > 1)
 		return false;
-	m_count = counts[0];
+	for (Band &band : m_bands) {
+		band.words = m_bands[0].words;
+		band.count = counts[0];
+	}
 	m_field = counts[1];
 	m_line_changed.fill(true);
 	forget_motion();

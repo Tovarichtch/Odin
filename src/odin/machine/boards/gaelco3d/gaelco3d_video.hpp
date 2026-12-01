@@ -107,7 +107,8 @@ private:
 		int high, low;
 	};
 
-	void polygon();
+	struct Band;
+	void polygon(Band &band);
 	void outline(const Plane &plane, const Edge *edges, unsigned count, int top, int bottom);
 	static bool span(const Edge *edges, unsigned count, int y, int bottom, int &start, int &stop);
 	void line(const Plane &plane, unsigned row, int y, int from, int to);
@@ -153,8 +154,6 @@ private:
 	void present(unsigned shown, size_t from, size_t to);
 
 	static constexpr unsigned MOST_CORNERS = 32, MOST_WORDS = 13 + 2 * MOST_CORNERS;
-	std::array<uint32_t, MOST_WORDS> m_words{};
-	uint32_t m_count = 0;
 	/* The parity of the lines drawn now (OH/L) */
 	uint32_t m_field = 0;
 
@@ -164,15 +163,25 @@ private:
 	 * reads the frame, and the end of a field, waits for the words sent.
 	 * Words are sent as soon as the raster is idle, at least a few at a
 	 * time, and the DSP waits for the raster once a batch is full */
-	static constexpr size_t SOME = 64, BATCH = 4096;
+	static constexpr size_t SOME = 64, BATCH = 4096, BACKLOG = 64;
 	static constexpr uint64_t IACK = uint64_t{ 1 } << 32;
-	void take(uint32_t data);
+	void take(Band &band, uint32_t data);
 	bool raster_idle() const;
 	void send();
 	void settle();
-	std::vector<uint64_t> m_queued, m_sent;
-	/* The last member: its thread ends first */
-	std::unique_ptr<Worker> m_raster;
+	using Batch = std::shared_ptr<const std::vector<uint64_t>>;
+	std::vector<uint64_t> m_queued;
+	/* Each band reads every word and draws only its own lines */
+	struct Band {
+		std::array<uint32_t, MOST_WORDS> words{};
+		uint32_t count = 0;
+		int first = 0, end = 0;
+		std::vector<Batch> waiting, taken;
+		std::unique_ptr<Worker> raster;
+	};
+	void give(Band &band);
+	/* The last member: their threads end first */
+	std::vector<Band> m_bands;
 };
 }
 

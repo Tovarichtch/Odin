@@ -40,9 +40,9 @@ namespace odin {
  * block works on the MP itself (rbx), keeps the cycles left in the slice in
  * rbp and the slice's end in r15, finds the pages of the external bus from
  * r14 (the chip's other tables at fixed distances from them), and the next
- * instruction after a branch in r12. On another host
- * (AArch64 included: not written yet), or one that refuses the memory,
- * usable() is false and the interpreter runs alone. */
+ * instruction after a branch in r12 (AArch64: x19, x20, x21, x22, x23). On
+ * another host, or one that refuses the memory, usable() is false and the
+ * interpreter runs alone. */
 class C82MpCode : public HostCode {
 public:
 	C82MpCode();
@@ -111,6 +111,17 @@ public:
 	void jump_if_to(Cc cc, uint32_t place);
 	/* The ways back to C++: with the cycles from rbp, or as they are in
 	 * the MP (a handler wrote them) */
+	uint32_t leave_left() const { return m_leave_left; }
+	uint32_t leave_kept() const { return m_leave; }
+#elif defined(ODIN_HOST_AARCH64)
+	static constexpr uint8_t MP = X19, LEFT = X20, LIMIT = X21, PAGES = X22, NEXT = X23;
+	using HostCode::Cond;
+	using enum HostCode::Cond;
+	using HostCode::emit;
+	/* A jump on a condition anywhere in the code: the other condition
+	 * over a branch, which is the jump to bind or relink */
+	Jump far_jump_if(Cond cond);
+	void align8();
 	uint32_t leave_left() const { return m_leave_left; }
 	uint32_t leave_kept() const { return m_leave; }
 #endif

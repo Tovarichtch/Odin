@@ -218,7 +218,8 @@ set(ODIN_SOURCES
 	machine/cpu/tms320c82/tms320c82.cpp machine/cpu/tms320c82/c82_mp.cpp machine/cpu/tms320c82/c82_mp_ops.cpp
 	machine/cpu/tms320c82/c82_fpu.cpp machine/cpu/tms320c82/c82_tc.cpp machine/cpu/tms320c82/c82_pp.cpp
 	machine/cpu/tms320c82/c82_pp_ops.cpp machine/cpu/tms320c82/c82_pp_block.cpp machine/cpu/tms320c82/c82_pp_host.cpp machine/cpu/tms320c82/c82_pp_host_exec.cpp
-	machine/cpu/tms320c82/c82_mp_host.cpp machine/cpu/tms320c82/c82_mp_host_exec.cpp
+	machine/cpu/tms320c82/c82_pp_host_arm64.cpp
+	machine/cpu/tms320c82/c82_mp_host.cpp machine/cpu/tms320c82/c82_mp_host_exec.cpp machine/cpu/tms320c82/c82_mp_host_arm64.cpp
 	machine/cpu/m68020/m68020.cpp machine/cpu/tms32031/tms32031.cpp machine/cpu/tms32031/tms32031_ops.cpp
 	machine/cpu/adsp2115/adsp2115.cpp machine/cpu/pic16c71x/pic16c71x.cpp
 	host/ui/menu_session.cpp host/ui/menu_session_input.cpp

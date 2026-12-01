@@ -33,6 +33,10 @@
 #include "odin/machine/cpu/tms320c82/c82_mp.hpp"
 #include "odin/machine/cpu/tms320c82/tms320c82.hpp"
 
+#if defined(ODIN_HOST_AARCH64)
+#include "odin/machine/core/arm64_encode.hpp"
+#endif
+
 /* The MP's blocks in host code: each step as fast_steps() does it, in its
  * order (the cycles counted, the instruction), its body written out
  * (c82_mp_host_exec.cpp) or its prepared handler called; the state written
@@ -65,7 +69,7 @@ C82MpCode::C82MpCode() : HostCode(SIZE), m_enter(nullptr) {}
 bool
 C82MpCode::usable() const
 {
-#if defined(ODIN_HOST_X86_64)
+#if defined(ODIN_HOST_X86_64) || defined(ODIN_HOST_AARCH64)
 	return HostCode::usable();
 #else
 	return false;
@@ -83,16 +87,31 @@ C82MpCode::room() const
 void
 C82MpCode::hot()
 {
-	if (m_cold)
+	if (m_cold) {
+#if defined(ODIN_HOST_AARCH64)
+		/* The cache made up to date for each part as it is left */
+		ready();
+#endif
 		std::swap(m_used, m_other);
+#if defined(ODIN_HOST_AARCH64)
+		m_written = m_used;
+#endif
+	}
 	m_cold = false;
 }
 
 void
 C82MpCode::cold()
 {
-	if (!m_cold)
+	if (!m_cold) {
+#if defined(ODIN_HOST_AARCH64)
+		ready();
+#endif
 		std::swap(m_used, m_other);
+#if defined(ODIN_HOST_AARCH64)
+		m_written = m_used;
+#endif
+	}
 	m_cold = true;
 }
 
@@ -218,6 +237,59 @@ C82MpCode::jump_if_to(Cc cc, uint32_t place)
 {
 	bytes({ 0x0F, static_cast<uint8_t>(0x80 | cc) });	/* j<cc> place */
 	jump_to(place);
+}
+
+#elif defined(ODIN_HOST_AARCH64)
+
+namespace {
+
+constexpr uint32_t
+sub64(uint8_t rd, uint8_t rn, uint8_t rm)
+{
+	return arm64::SUB | arm64::WIDE | (uint32_t{ rm } << 16) | (uint32_t{ rn } << 5) | rd;
+}
+
+} /* namespace */
+
+void
+C82MpCode::clear()
+{
+	writable();
+	m_cold = false;
+	m_other = HOT;
+	way_in();
+	copy(PAGES, X2, true);
+	copy(LIMIT, X3, true);
+	load(X9, MP, m_cycles_at, 8);
+	emit(sub64(LEFT, LIMIT, X9));
+	way_in_end();
+	m_leave_left = m_used;
+	emit(sub64(X9, LIMIT, LEFT));
+	store(X9, MP, m_cycles_at, 8);
+	m_leave = m_used;
+	way_out();
+	m_enter = reinterpret_cast<uint64_t (*)(void *, const uint8_t *, const void *, uint64_t)>(m_code);
+	ready();
+}
+
+void
+C82MpCode::relink(uint32_t at, uint32_t place)
+{
+	HostCode::relink(at, place);
+}
+
+HostCode::Jump
+C82MpCode::far_jump_if(Cond cond)
+{
+	emit(arm64::B_COND | (cond ^ 1) | (2 << 5));
+	return jump_ahead();
+}
+
+void
+C82MpCode::align8()
+{
+	while (m_used & 7)
+		emit(0xD4200000);		/* brk */
 }
 
 #else
@@ -405,7 +477,7 @@ C82Mp::run_blocks(uint32_t ip, uint64_t limit)
 const uint8_t *
 C82Mp::find_block(uint32_t ip)
 {
-#if !defined(ODIN_HOST_X86_64)
+#if !defined(ODIN_HOST_X86_64) && !defined(ODIN_HOST_AARCH64)
 	/* No blocks written for this host: the interpreter alone */
 	m_native = false;
 	return nullptr;
@@ -551,6 +623,7 @@ C82Mp::block_step(C82Mp &mp, uint32_t ip, uint64_t key)
 	op.exec(mp, op, ip);
 }
 
+#if !defined(ODIN_HOST_AARCH64)
 /* The steps of a block in host code (see the top of the file) */
 bool
 C82Mp::write_block(Block &b, const std::vector<BlockStep> &steps, bool branch, bool end_in_slot,
@@ -822,5 +895,6 @@ C82Mp::write_block(Block &b, const std::vector<BlockStep> &steps, bool branch, b
 	return false;
 #endif
 }
+#endif
 
 } /* namespace odin */

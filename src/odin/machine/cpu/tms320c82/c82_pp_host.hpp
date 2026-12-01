@@ -39,8 +39,9 @@ namespace odin {
  * (c82_pp_host.cpp writes them, step by step, as run_block() does them). A
  * block works on the PP itself (rbx), counts the cycles left in rbp, finds
  * the words it fetched from r13 and calls the execute stage's handlers of
- * the interpreter. On another host, or one that refuses the memory, usable()
- * is false and the blocks run in C++ (run_block). */
+ * the interpreter (AArch64: x19, x20, x21). On another host, or one that
+ * refuses the memory, usable() is false and the blocks run in C++
+ * (run_block). */
 class C82PpCode : public HostCode {
 public:
 	C82PpCode();
@@ -124,6 +125,33 @@ public:
 	          bool low = false);
 	/* bswap reg (32 bits) */
 	void swap32(uint8_t reg);
+#elif defined(ODIN_HOST_AARCH64)
+	static constexpr uint8_t PP = X19, LEFT = X20, HOST = X21;
+	using HostCode::X0;
+	using HostCode::X1;
+	using HostCode::X2;
+	using HostCode::X3;
+	using HostCode::X9;
+	using HostCode::X10;
+	using HostCode::X11;
+	using HostCode::X16;
+	using HostCode::X17;
+	using HostCode::ZR;
+	using enum HostCode::Cond;
+	using HostCode::emit;
+	using HostCode::move;
+	using HostCode::copy;
+	using HostCode::add_value;
+	using HostCode::and_value;
+	using HostCode::load;
+	using HostCode::store;
+	using HostCode::jump_if;
+	using HostCode::jump_if_zero;
+	using HostCode::jump_ahead;
+	using HostCode::jump_back;
+	using HostCode::bind;
+	using HostCode::call_to;
+	uint32_t leave() const { return m_leave; }
 #endif
 
 private:
