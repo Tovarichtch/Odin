@@ -595,8 +595,10 @@ Eurasia::read_layers()
 void
 Eurasia::blit()
 {
-	const uint32_t src_x = m_s.blit[0] & 0x7FF, src_y = m_s.blit[0] >> 11;
-	const uint32_t dst_x = m_s.blit[1] & 0x7FF, dst_y = m_s.blit[1] >> 11;
+	/* DEDUCED: y is 11 bits, as the FB has 2048 lines: AIRTRIX sends at
+	 * times bits above it after its name entry */
+	const uint32_t src_x = m_s.blit[0] & 0x7FF, src_y = m_s.blit[0] >> 11 & 0x7FF;
+	const uint32_t dst_x = m_s.blit[1] & 0x7FF, dst_y = m_s.blit[1] >> 11 & 0x7FF;
 	const uint32_t w = m_s.blit[2] & 0xFFFF, h = m_s.blit[2] >> 16;
 
 	if (m_log)
