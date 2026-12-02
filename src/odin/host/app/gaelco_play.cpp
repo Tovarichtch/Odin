@@ -107,7 +107,7 @@ GaelcoPlay::GaelcoPlay(const Options &options, const Game &game, const GameList 
 	controls.set_vibration_force(vibration_force_of(settings, game.name));
 
 	network = network_on(settings);
-	outputs = network ? OutputsNetwork::open(game.name, game.outputs) : nullptr;
+	outputs = network ? OutputsNetwork::open(game.name, game.outputs, game.drive_first_output) : nullptr;
 
 	/* The board's rate, its woofer as game_sound says. None at unthrottled
 	 * frames, which do not keep time (-u). */

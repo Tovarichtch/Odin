@@ -245,7 +245,8 @@ apart by commas (see INPUTS below).
                                software drive the light guns from it).
                                NASCAR's drive board too, as m3ffb
                                (BackForceFeeder drives a real one or a
-                               wheel from it). Default off.
+                               wheel from it; if it turns Odin's wheel,
+                               set vibration off). Default off.
 
 [network]
 
