@@ -145,6 +145,9 @@ struct GameControl {
 	 * aims a sight ("mouse" : true: the stick of Planet Harriers) */
 	bool mouse = false;
 	bool mouse_moves() const { return role == Role::GUN_X || role == Role::GUN_Y || mouse; }
+	/* A lever that is an H shifter: each gear has its inputs too
+	 * ("shifter" : true; NASCAR) */
+	bool shifter = false;
 };
 
 /* The players with a sight among the controls of a game: player 1, then

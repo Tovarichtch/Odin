@@ -276,8 +276,8 @@ player_of(const json_t *player)
  * or "positions"; "role", and "player" when it is 2; a switch may have
  * "keys", a list of key names, "pad", a list of inputs of the gamepad,
  * and "wheel", a part of a known wheel; an analog control that is no
- * pedal "invertible", or "mouse"; on a Gaelco board, "port" for a switch,
- * "span" or "ball" for an analog control}. */
+ * pedal "invertible", or "mouse"; a lever "shifter"; on a Gaelco board,
+ * "port" for a switch, "span" or "ball" for an analog control}. */
 std::optional<GameControl>
 parse_control(const json_t *control)
 {
@@ -298,6 +298,7 @@ parse_control(const json_t *control)
 	const json_t *const ball = json_object_get(control, "ball");
 	const json_t *const invertible = json_object_get(control, "invertible");
 	const json_t *const mouse = json_object_get(control, "mouse");
+	const json_t *const shifter = json_object_get(control, "shifter");
 	const auto parsed_role = role ? parse_role(role) : std::nullopt;
 
 	if (!name || !name[0] || !is_id(id) || (button != nullptr) + (analog != nullptr) + (positions != nullptr) != 1 ||
@@ -305,7 +306,8 @@ parse_control(const json_t *control)
 	    (keys && (!button || !json_array_size(keys))) || (pad && (!button || !json_array_size(pad))) ||
 	    (wheel && (!button || !json_is_string(wheel))) ||
 	    (pin && !button && !positions) || ((span || ball) && !analog) || (span && ball) ||
-	    (invertible && (!analog || !json_is_boolean(invertible))) || (mouse && (!analog || !json_is_boolean(mouse))))
+	    (invertible && (!analog || !json_is_boolean(invertible))) || (mouse && (!analog || !json_is_boolean(mouse))) ||
+	    (shifter && (!positions || !json_is_boolean(shifter))))
 		return std::nullopt;
 	if (pin) {
 		out.port = parse_pin(pin);
@@ -367,6 +369,7 @@ parse_control(const json_t *control)
 	if (!json_array_size(positions) || out.role != Role::GEAR)
 		return std::nullopt;
 	out.type = GameControl::Type::POSITIONS;
+	out.shifter = json_is_true(shifter);
 	for (size_t i = 0; i < json_array_size(positions); i++) {
 		const json_t *const position = json_array_get(positions, i);
 		const char *const position_name = json_string_value(json_object_get(position, "name"));

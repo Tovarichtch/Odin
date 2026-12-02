@@ -240,6 +240,7 @@ public:
 
 	/* Whether an input is held now, for a player */
 	bool held(const HostState &host, const HostInput &input, unsigned player) const;
+	void shift(const HostState &host, size_t control);
 
 private:
 	/* The channel an axis of the joystick of the player, or a part of its
@@ -261,6 +262,8 @@ private:
 	std::vector<std::vector<uint16_t>> m_kept;	/* where each of them was last kept */
 	std::vector<std::vector<uint8_t>> m_presence;	/* NEVER, THERE or GONE at the last update */
 	std::vector<std::array<bool, 2>> m_levers_were;	/* GEAR_DOWN, GEAR_UP at the last update */
+	std::vector<uint32_t> m_gears_were;		/* the gears keys and gamepads held at the last update */
+	std::vector<bool> m_gear_held;			/* a joystick held the lever in a gear then */
 	std::array<bool, 2> m_coins_were;
 	std::array<bool, 2> m_coins;			/* gone in, not read yet */
 	/* The mouse of each player: it worked all its channels at the last

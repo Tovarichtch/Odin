@@ -568,7 +568,7 @@
 					{ "name" : "2", "switches" : [ "2P LEFT", "2P DOWN" ] },
 					{ "name" : "3", "switches" : [ "2P UP" ] },
 					{ "name" : "4", "switches" : [ "2P DOWN" ] } ],
-					"role" : "gear" },
+					"role" : "gear", "shifter" : true },
 				{ "name" : "START BUTTON", "id" : "start", "switch" : "1P START", "role" : "start" },
 				{ "name" : "VIEW CHANGE BUTTON", "id" : "view_change", "switch" : "1P DOWN", "role" : "button4" }
 			],

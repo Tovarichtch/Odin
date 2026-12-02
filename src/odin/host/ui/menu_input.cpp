@@ -373,6 +373,10 @@ input_rows(const MenuState &state)
 			    true);
 			add(MenuKit::capitals(control.id) + " DOWN", { i, 1, control.role }, bindings.part(c, 1),
 			    lit && now.down, true);
+			/* An H shifter: each gear too */
+			for (unsigned p = 0; control.shifter && p < control.positions.size(); p++)
+				add(MenuKit::capitals(control.id) + " " + control.positions[p].name, { i, 3 + p, control.role },
+				    bindings.part(c, 3 + p), now.position == p, true);
 			break;
 		}
 		case GameControl::Type::ANALOG: {
@@ -1641,7 +1645,8 @@ prompt(const MenuState &state, const MenuSlot &slot)
 	if (!control || control->type == GameControl::Type::BUTTON)
 		return "Press the " + thing + " you want";
 	if (control->type == GameControl::Type::POSITIONS)
-		return "Press the " + thing + (slot.part == 2 ? " that shifts up" : " that shifts down");
+		return "Press the " + thing + (slot.part >= 3 ? " for gear " + control->positions[slot.part - 3].name :
+		                               slot.part == 2 ? " that shifts up" : " that shifts down");
 
 	const bool two_ways = GameControl::half(control->low, false);
 	const bool vertical = control->low == GameControl::Low::UP || control->low == GameControl::Low::DOWN;
