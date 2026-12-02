@@ -16,7 +16,10 @@ android {
         targetSdk = 35
         ndk { abiFilters += "arm64-v8a" }
         externalNativeBuild {
-            cmake { arguments += listOf("-DANDROID_STL=c++_shared", "-DODIN_BUNDLED_LIBS=ON", "-DODIN_NATIVE=OFF", "-DODIN_ASSETS=$data") }
+            cmake {
+                arguments += listOf("-DANDROID_STL=c++_shared", "-DODIN_BUNDLED_LIBS=ON", "-DODIN_NATIVE=OFF",
+                                    "-DODIN_ASSETS=$data", "-DODIN_VERSION=" + (System.getenv("ODIN_VERSION") ?: ""))
+            }
         }
     }
     externalNativeBuild {
