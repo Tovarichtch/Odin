@@ -141,6 +141,10 @@ struct GameControl {
 	/* An analog control that is no pedal the player may turn over
 	 * ("invertible" : true; [players.<game>] invert) */
 	bool invertible = false;
+	/* An analog control the mouse may move whole on the page Input, as it
+	 * aims a sight ("mouse" : true: the stick of Planet Harriers) */
+	bool mouse = false;
+	bool mouse_moves() const { return role == Role::GUN_X || role == Role::GUN_Y || mouse; }
 };
 
 /* The players with a sight among the controls of a game: player 1, then

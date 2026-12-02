@@ -284,9 +284,9 @@ MenuSession::catch_joystick(const SDL_Event &event, int was)
 	caught(input);
 }
 
-/* A sight caught whole on the keyboard or a light gun: the way the mouse
- * or the gun then goes far enough (a fifth of the window), across or up
- * and down, is its axis. True when the event was taken. */
+/* A sight or a stick caught whole on the keyboard or a light gun: the way
+ * the mouse or the gun then goes far enough (a fifth of the window), across
+ * or up and down, is its axis. True when the event was taken. */
 bool
 MenuSession::catch_aim(const SDL_Event &event)
 {
@@ -297,9 +297,7 @@ MenuSession::catch_aim(const SDL_Event &event)
 	if (slot.control < 0 || slot.part != 0 || state.on_pad() || state.on_joystick())
 		return false;
 
-	const Role role = panel_shown().controls()[static_cast<size_t>(slot.control)].role;
-
-	if (role != Role::GUN_X && role != Role::GUN_Y)
+	if (!panel_shown().controls()[static_cast<size_t>(slot.control)].mouse_moves())
 		return false;
 	if (!m_aim_from || m_aim_from->slot.control != slot.control || m_aim_from->slot.part != slot.part) {
 		m_aim_from = AimFrom{ slot, event.motion.x, event.motion.y };

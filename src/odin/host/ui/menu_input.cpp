@@ -380,8 +380,8 @@ input_rows(const MenuState &state)
 			const char *const right = GameControl::half(control.low, true);
 			const bool mouse = std::any_of(bindings.part(c, 0).begin(), bindings.part(c, 0).end(),
 			                               [](const HostInput &in) { return in.kind == HostInput::Kind::MOUSE; });
-			/* A sight: an axis whole, which the mouse or the light gun aims */
-			const bool whole = pad || control.role == Role::GUN_X || control.role == Role::GUN_Y;
+			/* A sight, or a stick the mouse moves: an axis whole */
+			const bool whole = pad || control.mouse_moves();
 
 			if (whole || mouse)
 				add(control.name, { i, 0, control.role }, bindings.part(c, 0), lit, whole);
