@@ -241,17 +241,18 @@ jobs:
           sudo apt-get install -y glslang-tools gawk
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
           gradle -p dist/android --no-daemon assembleRelease
+          mv dist/android/build/outputs/apk/release/odin-release.apk odin-android-arm64.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: android-arm64-apk
-          path: dist/android/build/outputs/apk/release/odin-release.apk
+          name: odin-android-arm64-apk
+          path: odin-android-arm64.apk
           retention-days: 7
 
   release:
     name: Publish release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [ linux, macos, windows ]
+    needs: [ linux, macos, windows, android ]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -259,7 +260,6 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
-          pattern: odin-*
           merge-multiple: true
 
       # The artwork pack (titles and bezels), kept in the draft release
@@ -283,7 +283,7 @@ jobs:
   dev-release:
     name: Publish the dev pre-release
     if: github.ref == 'refs/heads/Odin' && github.event_name == 'push'
-    needs: [ linux, macos, windows ]
+    needs: [ linux, macos, windows, android ]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -298,7 +298,6 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
-          pattern: odin-*
           merge-multiple: true
 
       - name: Name the files without the commit
