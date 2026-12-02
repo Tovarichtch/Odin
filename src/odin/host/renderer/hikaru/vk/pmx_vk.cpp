@@ -50,6 +50,7 @@ struct DrawPush {
 	float fog_density;
 	uint32_t fog_color, fog_vertex_color;
 	uint32_t order, mode;
+	float shrink;
 };
 
 /* The chip's depth compare codes (PG, the chip's programming guide, p. 69), 4 "greater". Without a float
@@ -726,7 +727,8 @@ VkDrawing::draw_pmx(const PmxScene &scene, unsigned anisotropy)
 			             scene.fog_color,
 			             scene.fog_vertex_color,
 			             draw.first / 3,
-			             (draw.src & 7u) | (draw.dst & 7u) << 3 };
+			             (draw.src & 7u) | (draw.dst & 7u) << 3,
+			             640.0f / static_cast<float>(640 + 2 * m_wide) };
 
 		m_fn.vkCmdPushConstants(cb, pmx.layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
 		m_fn.vkCmdDraw(cb, draw.count, 1, draw.first, 0);

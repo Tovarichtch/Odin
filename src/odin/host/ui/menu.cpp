@@ -732,6 +732,16 @@ Menu::page_display(MenuKit &kit, MenuState &state) const
 
 		kit.choice("Polygon edges (Gaelco 3D)", note, EDGES_SHOWN, state.gaelco3d_wide_edges);
 	});
+
+	kit.next_tip("A hack: the main view opens to the sides, nothing stretched; the 2D stays in the middle, as on the "
+	             "cabinet. Screen: the shape of your display. No bezel nor CRT screen then. Air Trix, ATV Track, "
+	             "Brave Firefighters (its nozzle aims in the middle), Football Power, Gaelco Football, NASCAR, "
+	             "Planet Harriers, Radikal Bikers, Rolling Extreme, Smashing Drive, Speed Up, Star Wars Racer, "
+	             "Surf Planet, Virtual-On.");
+	int aspect = static_cast<int>(state.aspect);
+	if (kit.choice("Widescreen (hack)", !state.library && !state.widens ? "no effect on this game" : nullptr,
+	               ASPECTS_SHOWN, aspect))
+		state.aspect = static_cast<unsigned>(aspect);
 	kit.end_group();
 
 	kit.begin_group("SCREEN");

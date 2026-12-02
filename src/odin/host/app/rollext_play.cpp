@@ -282,7 +282,9 @@ RollextGame::run_frame()
 	 * the user is told once */
 	const unsigned largest = m_display.largest_texture();
 	const bool fits = D3plusScene::SHEET_W <= largest && D3plusScene::SHEET_H <= largest;
-	const bool fine = m_display.scale() > 1 && fits;
+	/* A wide picture (HACK) is the card's, at 1x too */
+	const unsigned wide = fits ? m_display.board_wide() : 0;
+	const bool fine = (m_display.scale() > 1 || wide) && fits;
 
 	if (m_display.scale() > 1 && !fits && !m_too_large) {
 		std::fprintf(stderr, "renderer: the graphics card's textures are too small for Rolling Extreme's "
@@ -290,6 +292,7 @@ RollextGame::run_frame()
 		m_too_large = true;
 	}
 	m_board->d3plus().set_gpu(fine, m_display.upscale_mode() == DisplayUpscaleMode::NATIVE);
+	m_board->set_wide(wide);
 	m_board->run_frame();
 	filter_sound();
 	m_ranges.follow(*m_board);
@@ -340,7 +343,13 @@ play_rollext(const Options &options, const Game &game, const GameList &games, Se
 			             game.name.c_str(), model.name.c_str());
 	}
 	play.attach(running.ranges());
-	return play.run(running, running.ranges());
+	/* HACK: its main view may widen past 4:3 */
+	display.set_widens(game.widescreen ? Rollext::WIDTH : 0);
+
+	const Ended ended = play.run(running, running.ranges());
+
+	display.set_widens(0);
+	return ended;
 }
 
 } /* namespace odin */

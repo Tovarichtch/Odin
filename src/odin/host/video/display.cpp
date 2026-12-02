@@ -247,7 +247,7 @@ Display::Display(const Keyboard &keys, const Options &options, SDL_Window *windo
 	  m_show_speed(options.show_speed), m_vsync(options.vsync),
 	  m_wait_on_time(false), m_wait_late(false), m_waits(false),
 	  m_frame(0), m_scale(options.scale), m_anisotropy(options.anisotropy), m_upscale_mode(options.upscale_mode),
-	  m_board_fields(options.board_fields), m_wide_edges(options.wide_edges),
+	  m_board_fields(options.board_fields), m_wide_edges(options.wide_edges), m_aspect(options.aspect),
 	  m_filter(find_filter(options.filter)), m_logged(false),
 	  m_picture{ 0, Renderer::WIDTH, Renderer::HEIGHT },
 	  m_late(env_flag("ODIN_LATE_DRAW")), m_held(false), m_late_draw(0),
@@ -405,12 +405,14 @@ Display::set_blank(bool blank)
 void
 Display::draw_own(bool late, unsigned w, unsigned h, bool bar)
 {
-	m_own->set_filter(m_filter);
+	/* The screens of the cabinets are 4:3 tubes: none for a wide picture */
+	m_own->set_filter(m_hole.wide ? std::string() : m_filter);
 	if (m_own_fresh) {
 		/* It rebuilds its pictures each time */
-		if (m_scale != m_own_built) {
-			m_own->set_scale(m_scale);
+		if (m_scale != m_own_built || m_hole.wide != m_own_wide) {
+			m_own->set_size(m_scale, m_hole.wide);
 			m_own_built = m_scale;
+			m_own_wide = m_hole.wide;
 		}
 		if (m_own_d3plus)
 			m_own->draw_d3plus(*m_own_d3plus);
@@ -887,7 +889,8 @@ Display::draw(bool late, unsigned window_w, unsigned window_h, bool bar)
 	m_renderer->set_scale(m_scale);
 	m_renderer->set_upscale_mode(m_upscale_mode);
 	m_renderer->set_anisotropy(m_anisotropy);
-	m_renderer->set_filter(m_filter);
+	/* The screens of the cabinets are 4:3 tubes: none for a wide picture */
+	m_renderer->set_filter(m_hole.wide ? std::string() : m_filter);
 	m_renderer->draw_frame();
 	m_picture = m_renderer->frame_picture();
 	draw_over(window_w, window_h, bar);

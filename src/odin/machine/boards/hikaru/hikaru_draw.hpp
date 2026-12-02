@@ -147,14 +147,15 @@ view_turned_over(const odin_viewport_t &vp)
  * robots of von4 fill the lines 39 to 360, as on the cabinets. The BOOTROM
  * menu has its centre on the top left corner of the screen. The far plane
  * is put at 1e5 (HEURISTIC). The projection plane is clip.f pixels away on
- * the screen for x and clip.f2 pixels away for y. */
+ * the screen for x and clip.f2 pixels away for y. A wide picture reaches
+ * `wide` pixels further on each side of the screen (Display). */
 inline void
-view_projection(const odin_viewport_t &vp, float out[4][4])
+view_projection(const odin_viewport_t &vp, float out[4][4], float wide)
 {
 	const float kx = vp.clip.n / vp.clip.f;
 	const float ky = vp.clip.n / vp.clip.f2;
-	const float l = (0.0f - vp.offset.x) * kx;
-	const float r = (static_cast<float>(SCREEN_WIDTH) - vp.offset.x) * kx;
+	const float l = (0.0f - wide - vp.offset.x) * kx;
+	const float r = (static_cast<float>(SCREEN_WIDTH) + wide - vp.offset.x) * kx;
 	const float b = (vp.offset.y - static_cast<float>(SCREEN_HEIGHT)) * ky;
 	const float t = vp.offset.y * ky;
 	const float n = vp.clip.n, f = 1e5f;

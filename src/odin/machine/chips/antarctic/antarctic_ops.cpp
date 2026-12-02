@@ -271,9 +271,11 @@ Antarctic::is_lod_sphere_visible() const
 	const odin_viewport_t *vp = &m_s.vp.current;
 	const float f = vp->clip.f, g = vp->clip.f2, r = m_s.lod.radius;
 	const float x = m_s.lod.center[0], y = m_s.lod.center[1], z = -m_s.lod.center[2];
-	/* Edges of the window on the projection plane, y up. */
-	const float l = vp->clip.l - vp->offset.x, u = vp->offset.y - vp->clip.b;
-	const float e = vp->clip.r - vp->offset.x, d = vp->offset.y - vp->clip.t;
+	/* Edges of the window on the projection plane, y up; a wide picture
+	 * widens a view across the screen (set_wide). */
+	const float w = odin_viewport_across(vp) ? m_wide : 0.0f;
+	const float l = vp->clip.l - w - vp->offset.x, u = vp->offset.y - vp->clip.b;
+	const float e = vp->clip.r + w - vp->offset.x, d = vp->offset.y - vp->clip.t;
 
 	if (z + r < vp->clip.n)
 		return false;

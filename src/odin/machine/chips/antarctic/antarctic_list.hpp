@@ -100,6 +100,14 @@ typedef struct {
 	uint32_t flags;
 } odin_viewport_t;
 
+/* A view across the whole screen of 640 by 480 (hikaru_draw.hpp), as the
+ * main view of every game: the one a wide picture widens (Display) */
+static inline bool
+odin_viewport_across(const odin_viewport_t *vp)
+{
+	return vp->clip.l <= 0.0f && vp->clip.r >= 640.0f;
+}
+
 typedef struct {
 	float mtx[4][4];
 } odin_modelview_t;

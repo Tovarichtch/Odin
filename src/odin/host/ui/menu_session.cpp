@@ -136,6 +136,7 @@ MenuSession::MenuSession(const Options &options, Display &display, Keyboard &key
 	state.upscale_mode = static_cast<unsigned>(options.display.upscale_mode);
 	state.gaelco3d_board_fields = options.display.board_fields;
 	state.gaelco3d_wide_edges = options.display.wide_edges;
+	state.aspect = static_cast<unsigned>(options.display.aspect);
 	state.filter = options.display.filter;
 	state.window = options.display.window ? options.display.window : 1;
 	state.custom_w = options.display.window_w;
@@ -786,6 +787,7 @@ MenuSession::fill_bar(BarState &bar) const
 	static_cast<BarSettings &>(bar) = state;
 	/* Of the game that runs, the pages drawn since it started or not */
 	bar.own_picture = m_game && gaelco3d_machine(m_game->machine);
+	bar.widens = m_game && m_game->widescreen;
 	bar.fullscreen = m_display.fullscreen();
 	bar.verbose_given = state.verbose_given;
 	bar.silent = state.silent != nullptr;

@@ -104,6 +104,12 @@ public:
 	void reset();
 	void run_frame();
 	unsigned frame() const { return m_s.frame; }
+	/* HACK, a wide picture: `wide` pixels more on each side */
+	void set_wide(unsigned wide)
+	{
+		m_wide = wide;
+		m_d3plus.set_wide(wide);
+	}
 
 	/* The switches closed (1 = pressed): 0xA0000000 bits 0-3,
 	 * 0xA0000002 bits 0-7, 0xA0000004 bits 0-7, 0xA0000006 bits 0-5
@@ -234,6 +240,8 @@ private:
 
 	std::string m_name = "rollext";
 	bool m_verbose = false;
+	unsigned m_wide = 0;
+	void widen_screen();
 	std::unique_ptr<Tms320c82> m_chip;
 	std::vector<uint8_t> m_rom0, m_flash, m_sdram, m_palette, m_table;
 	MicrowireEeprom<512> m_eeprom;

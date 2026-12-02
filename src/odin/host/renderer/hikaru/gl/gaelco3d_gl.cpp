@@ -36,7 +36,7 @@ namespace odin {
 
 struct GlDrawing::Gaelco3d {
 	GLuint draw = 0, show = 0;
-	GLint mask_off = -1, fields = -1, texture_end = -1;
+	GLint mask_off = -1, fields = -1, shrink = -1, texture_end = -1;
 	GLuint vao = 0, vbo = 0, empty = 0;
 	/* The ROMs (kept while loaded) and the palette */
 	GLuint texture = 0, mask = 0, palette = 0;
@@ -93,6 +93,7 @@ GlDrawing::draw_gaelco3d(const Gaelco3dScene &scene)
 		g.draw = m_programs.link("gaelco3d-draw", odin_glsl_gaelco3d_draw_vert, odin_glsl_gaelco3d_draw_frag, "");
 		g.mask_off = gl::uniform(g.draw, "u_mask_off");
 		g.fields = gl::uniform(g.draw, "u_fields");
+		g.shrink = gl::uniform(g.draw, "u_shrink");
 		glUseProgram(g.draw);
 		glUniform1i(gl::uniform(g.draw, "u_mask"), 0);
 		/* Compiled each time, never read back from a kept binary: Intel's
@@ -205,6 +206,7 @@ GlDrawing::draw_gaelco3d(const Gaelco3dScene &scene)
 	glUseProgram(g.draw);
 	glUniform1ui(g.mask_off, scene.roms ? scene.roms->mask_off : 0);
 	glUniform1i(g.fields, scene.both_fields ? static_cast<GLint>(2 | (scene.field & 1)) : 0);
+	glUniform1f(g.shrink, 640.0f / static_cast<float>(640 + 2 * m_wide));
 	glActiveTexture(GL_TEXTURE0);
 	glBindSampler(0, 0);
 	glBindTexture(GL_TEXTURE_2D, g.mask);

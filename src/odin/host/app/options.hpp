@@ -64,6 +64,8 @@ inline constexpr const char *GAELCO3D_FIELDS[] = { "one_picture", "board" };
  * its own outline (the default), or half a board pixel wider on every side,
  * as the board's line ends make it at 1x (note 124) */
 inline constexpr const char *GAELCO3D_EDGES[] = { "fine", "wide" };
+/* [display] aspect (DisplayAspect), 4:3 by default */
+inline constexpr const char *ASPECTS[] = { "4:3", "16:9", "screen" };
 
 /* What Odin runs with: the command line, and odin.ini where it says
  * nothing (with_settings) */

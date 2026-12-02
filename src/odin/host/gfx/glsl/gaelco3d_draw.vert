@@ -39,12 +39,25 @@ layout(location = 2) flat out vec4 v_k4;
 layout(location = 3) flat out vec2 v_k8;
 layout(location = 4) flat out uvec2 v_word;
 
+/* A wide picture (HACK): the board's screen over 640 of the picture's
+ * 640 + 2 x wide, about its middle (1 otherwise) */
+#ifdef VULKAN
+layout(push_constant) uniform Draw {
+	layout(offset = 8) float shrink;
+} draw;
+#define SHRINK draw.shrink
+#else
+uniform float u_shrink;
+#define SHRINK u_shrink
+#endif
+
 void
 main()
 {
 	/* The board's 576 x 432 over the whole picture, with its top line at
 	 * the top, as pmx.vert does */
 	gl_Position = vec4(a_at.x / 288.0 - 1.0, 1.0 - a_at.y / 216.0, 0.0, 1.0);
+	gl_Position.x *= SHRINK;
 	v_at = a_at;
 	v_k0 = a_k0;
 	v_k4 = a_k4;

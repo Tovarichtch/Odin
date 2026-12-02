@@ -53,7 +53,7 @@ public:
 	GlDrawing(const GlDrawing &) = delete;
 	GlDrawing &operator=(const GlDrawing &) = delete;
 
-	void set_scale(unsigned scale) override;
+	void set_size(unsigned scale, unsigned wide) override;
 	bool draws_native() const override { return gl::geometry_shaders(); }
 	bool sorts_per_pixel() const override { return gl::fragment_lists() && gl::primitive_ids(); }
 	unsigned largest_texture() const override
@@ -145,12 +145,13 @@ private:
 	 * once the batch is done */
 	static constexpr unsigned PEEL_BATCH = 8;
 
-	unsigned width() const { return SCREEN_WIDTH * m_scale; }
+	unsigned width() const { return (SCREEN_WIDTH + 2 * m_wide) * m_scale; }
 	unsigned height() const { return SCREEN_HEIGHT * m_scale; }
 	void build_pictures();
 	void destroy_pictures(bool kept_too);
 	GLuint &kept(unsigned i) { return (i < BUFFERS) ? m_buffers[i] : m_pipe[i - BUFFERS]; }
-	void copy_picture(GLuint from, unsigned from_w, unsigned from_h, GLuint to, unsigned to_w, unsigned to_h);
+	void copy_picture(GLuint from, unsigned from_w, unsigned from_h, GLuint to, unsigned to_w, unsigned to_h,
+	                  GLint inset = 0);
 	void build_blender();
 	void build_quad();
 	void build_compose();
@@ -179,7 +180,7 @@ private:
 	void peel();
 	void draw_peel_layer();
 
-	unsigned m_scale = 1;
+	unsigned m_scale = 1, m_wide = 0;
 	/* Where a list is drawn: a colour buffer and a depth buffer */
 	GLuint m_scene_fb, m_scene_color, m_scene_depth;
 	/* A view with both families of the 101 (begin_families): for each,
@@ -220,6 +221,7 @@ private:
 		GLint above_1, above_2;
 		GLint invert_f, invert_b;
 		GLint clear;
+		GLint layer_x;
 	} m_compose_locs;
 	/* The texture of each layer, kept from frame to frame, and what it
 	 * holds (none before the first) */

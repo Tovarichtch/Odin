@@ -70,6 +70,9 @@ public:
 	 * overflow (30) and tile number (11-0); high = the object pointer.
 	 * False when no start is running. */
 	bool status(uint32_t &low, uint32_t &high);
+	/* HACK, a wide picture: a triangle beside the screen is binned in its
+	 * edge column, so the scene has it (Pmx1::render_tiles) */
+	void set_wide(bool on) { m_wide = on; }
 
 private:
 	bool read(uint32_t address, uint32_t &value);
@@ -86,6 +89,7 @@ private:
 	const uint32_t &m_top;
 	std::function<void(uint32_t, uint32_t)> m_written;
 	uint32_t m_said = 0;
+	bool m_wide = false;
 };
 
 } /* namespace odin */

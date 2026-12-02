@@ -75,6 +75,13 @@ public:
 	void save(Tms32031State &out) const;
 	void load(const Tms32031State &in);
 
+	/* A word of its RAM, 0x809800-0x809FFF (a board's HACK); 0 elsewhere */
+	uint32_t ram_word(uint32_t addr) const { return addr - 0x809800 < m_ram.size() ? m_ram[addr - 0x809800] : 0; }
+	void set_ram_word(uint32_t addr, uint32_t value)
+	{
+		if (addr - 0x809800 < m_ram.size())
+			m_ram[addr - 0x809800] = value;
+	}
 	static float to_float(uint32_t dsp);
 	static uint32_t from_float(float value);
 

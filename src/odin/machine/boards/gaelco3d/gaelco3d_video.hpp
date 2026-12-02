@@ -89,6 +89,10 @@ public:
 	 * average. When the CPU draws again, the frame is the one from the last
 	 * field it drew */
 	void set_gpu(bool on, bool native, bool wide);
+	/* HACK, with set_gpu on: a picture `sides` pixels wider on each side;
+	 * the texture starts of the game's sky, sorted (take_scene) */
+	void set_sides(unsigned sides) { m_sides = static_cast<int>(sides); }
+	void set_sky(std::vector<uint32_t> textures) { m_sky = std::move(textures); }
 	/* The scene of the field drawn last (next_field) */
 	Gaelco3dScene take_scene();
 	/* What a flat screen shows: true, one picture per field (the older
@@ -110,7 +114,7 @@ private:
 	struct Band;
 	void polygon(Band &band);
 	void outline(const Plane &plane, const Edge *edges, unsigned count, int top, int bottom);
-	static bool span(const Edge *edges, unsigned count, int y, int bottom, int &start, int &stop);
+	static bool span(const Edge *edges, unsigned count, int y, int bottom, int sides, int &start, int &stop);
 	void line(const Plane &plane, unsigned row, int y, int from, int to);
 	Texel texel(const Plane &plane, float k23, float k89, float k56, int x) const;
 	bool masked(uint32_t address) const;
@@ -147,6 +151,9 @@ private:
 	bool m_one_picture = true;
 
 	bool m_gpu = false, m_native = false, m_wide = false, m_gpu_palette_changed = true;
+	int m_sides = 0;
+	std::vector<uint32_t> m_sky;
+	bool m_sky_drawn = false;
 	Gaelco3dScene m_scene;
 
 	void forget_motion();

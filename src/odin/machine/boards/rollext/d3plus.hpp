@@ -227,6 +227,9 @@ public:
 	 * board's own points. The chip's timing does not depend on it. When
 	 * this draws again, its frames are those of the last picture it drew */
 	void set_gpu(bool on, bool native);
+	/* HACK, with set_gpu on: a picture `wide` pixels wider on each side,
+	 * where the rectangle of the whole screen reaches */
+	void set_wide(unsigned wide) { m_wide = static_cast<int32_t>(wide); }
 	/* With set_gpu on: the scene of the picture last finished (black
 	 * before the first) */
 	std::shared_ptr<const D3plusScene> scene();
@@ -356,6 +359,8 @@ private:
 	/* Above the board's resolution: the scene of the picture drawn now,
 	 * the last finished, and what they read (made again once changed) */
 	bool m_gpu = false, m_native = false, m_palette_changed = true, m_table_changed = true;
+	int32_t m_wide = 0;
+	std::array<int32_t, 4> scene_clip() const;
 	D3plusScene m_scene;
 	std::shared_ptr<const D3plusScene> m_last_scene;
 	std::shared_ptr<const std::vector<uint8_t>> m_gpu_sheet, m_gpu_table;

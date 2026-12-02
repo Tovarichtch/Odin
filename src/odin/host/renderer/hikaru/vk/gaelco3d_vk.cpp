@@ -40,6 +40,7 @@ namespace {
 struct DrawPush {
 	uint32_t mask_off;
 	int32_t fields;
+	float shrink;
 };
 
 struct ShowPush {
@@ -79,7 +80,7 @@ struct VkDrawing::Gaelco3d {
 		card.check(fn.vkCreateDescriptorSetLayout(card.device(), &set, nullptr, &mask_layout),
 		           "the mask of the Gaelco 3D");
 
-		const VkPushConstantRange range{ VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(DrawPush) };
+		const VkPushConstantRange range{ VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(DrawPush) };
 		const VkPipelineLayoutCreateInfo info{ VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, nullptr, 0, 1,
 			                               &mask_layout, 1, &range };
 
@@ -302,14 +303,16 @@ VkDrawing::draw_gaelco3d(const Gaelco3dScene &scene)
 	const VkWriteDescriptorSet write{ VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, mask_set, 0, 0, 1,
 		                          VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, &masked, nullptr, nullptr };
 	const DrawPush push{ scene.roms ? scene.roms->mask_off : 0,
-		             scene.both_fields ? static_cast<int32_t>(2 | (scene.field & 1)) : 0 };
+		             scene.both_fields ? static_cast<int32_t>(2 | (scene.field & 1)) : 0,
+		             640.0f / static_cast<float>(640 + 2 * m_wide) };
 
 	m_fn.vkUpdateDescriptorSets(m_card.device(), 1, &write, 0, nullptr);
 	m_fn.vkCmdSetViewport(cb, 0, 1, &viewport);
 	m_fn.vkCmdSetScissor(cb, 0, 1, &area);
 	m_fn.vkCmdBindVertexBuffers(cb, 0, 1, &vertices.buffer, &vertices.offset);
 	m_fn.vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, g.layout, 0, 1, &mask_set, 0, nullptr);
-	m_fn.vkCmdPushConstants(cb, g.layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
+	m_fn.vkCmdPushConstants(cb, g.layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push),
+	                        &push);
 
 	VkPipeline bound = VK_NULL_HANDLE;
 

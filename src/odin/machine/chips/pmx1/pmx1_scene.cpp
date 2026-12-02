@@ -133,7 +133,7 @@ uint32_t rgba_of(uint32_t p, unsigned format)
 } /* namespace */
 
 /* The middle of what two polygons share on the screen; x below 0 if little */
-Pmx1::Point Pmx1::overlap_of(const Triangle &l, const Triangle &r)
+Pmx1::Point Pmx1::overlap_of(const Triangle &l, const Triangle &r, unsigned wide)
 {
 	struct Outline {
 		std::array<Point, 10> at;
@@ -159,7 +159,7 @@ Pmx1::Point Pmx1::overlap_of(const Triangle &l, const Triangle &r)
 		return out;
 	};
 	const auto corner = [](const Vertex &v) { return Point{ v.x, v.y }; };
-	const double w = WIDTH, h = HEIGHT;
+	const double x0 = 0.0 - wide, w = WIDTH + wide, h = HEIGHT;
 	Point a = corner(r.a), b = corner(r.b);
 	const Point c = corner(r.c);
 	Outline shared{ { corner(l.a), corner(l.b), corner(l.c) }, 3 };
@@ -167,7 +167,8 @@ Pmx1::Point Pmx1::overlap_of(const Triangle &l, const Triangle &r)
 	if ((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) < 0.0)
 		std::swap(a, b);
 	shared = cut(cut(cut(shared, a, b), b, c), c, a);
-	shared = cut(cut(cut(cut(shared, { 0.0, 0.0 }, { w, 0.0 }), { w, 0.0 }, { w, h }), { w, h }, { 0.0, h }), { 0.0, h }, { 0.0, 0.0 });
+	shared = cut(cut(cut(cut(shared, { x0, 0.0 }, { w, 0.0 }), { w, 0.0 }, { w, h }), { w, h }, { x0, h }), { x0, h },
+	             { x0, 0.0 });
 
 	Point middle{ 0.0, 0.0 };
 	double area = 0.0;
@@ -217,9 +218,9 @@ void Pmx1::sort_translucent(size_t from)
 		const double vx = t.c.x - t.a.x, vy = t.c.y - t.a.y, vw = t.c.w - t.a.w;
 		const double area = ux * vy - vx * uy;
 
-		planes[i] = { std::max(std::min({ t.a.x, t.b.x, t.c.x }), 0.0f),
+		planes[i] = { std::max(std::min({ t.a.x, t.b.x, t.c.x }), 0.0f - static_cast<float>(m_wide)),
 			      std::max(std::min({ t.a.y, t.b.y, t.c.y }), 0.0f),
-			      std::min(std::max({ t.a.x, t.b.x, t.c.x }), static_cast<float>(WIDTH)),
+			      std::min(std::max({ t.a.x, t.b.x, t.c.x }), static_cast<float>(WIDTH + m_wide)),
 			      std::min(std::max({ t.a.y, t.b.y, t.c.y }), static_cast<float>(HEIGHT)),
 			      std::min({ t.a.w, t.b.w, t.c.w }), std::max({ t.a.w, t.b.w, t.c.w }),
 			      area != 0.0 ? (uw * vy - vw * uy) / area : 0.0,
@@ -244,7 +245,7 @@ void Pmx1::sort_translucent(size_t from)
 
 		/* Overlapping or not, the order of those apart in depth holds */
 		if (l.most_w > r.least_w) {
-			const Point at = overlap_of(m_triangles[from + i], m_triangles[from + j]);
+			const Point at = overlap_of(m_triangles[from + i], m_triangles[from + j], m_wide);
 
 			if (at.x < 0.0)
 				return;

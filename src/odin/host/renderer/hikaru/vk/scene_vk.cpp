@@ -780,7 +780,7 @@ VkDrawing::write_view(unsigned index)
 	if (m_debug.log)
 		log("vp  = %s", odin_viewport_str(&vp));
 
-	view_projection(vp, view.projection);
+	view_projection(vp, view.projection, static_cast<float>(m_wide));
 	view_cue(vp, view.cue);
 	view_fog(vp, view.fog, view.fog_color);
 	if (!m_debug.no_ambient)
@@ -831,7 +831,7 @@ VkDrawing::set_view(const odin_mesh_t &mesh)
 	const VkCommandBuffer cb = m_card.commands();
 
 	if (m_scissor_vp_index != mesh.vp_index) {
-		const auto [x, y, w, h] = clip_window(vp, m_scale);
+		const auto [x, y, w, h] = clip_window(vp, m_scale, m_wide);
 
 		m_scissor_vp_index = mesh.vp_index;
 		if (w >= 0 && h >= 0) {

@@ -145,6 +145,8 @@ public:
 
 	const State &state() const { return m_s; }
 	void set_state(const State &state);
+	/* HACK, a wide picture (Pmx1Ta::set_wide) */
+	void set_wide(bool on) { m_ta.set_wide(on); }
 
 private:
 	friend struct Pmx1Ops;

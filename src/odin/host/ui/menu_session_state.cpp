@@ -283,6 +283,7 @@ MenuSession::fill_game_shown(MenuState &state)
 	state.link_shown_names = shown_link.names;
 	state.link_shown_off = shown_link.off;
 	state.own_picture = m_game && gaelco3d_machine(m_game->machine);
+	state.widens = m_game && m_game->widescreen;
 	state.board_picture = m_game && rollext_machine(m_game->machine);
 	/* A Gaelco 3D game reads its EEPROM once, as it starts (Gaelco3dGame) */
 	state.link_shown_restarts = !(m_other ? gaelco3d_machine(m_other_machine) : state.own_picture);
@@ -563,6 +564,11 @@ MenuSession::apply_display(const MenuState &was)
 	if (now.gaelco3d_wide_edges != was.gaelco3d_wide_edges) {
 		m_display.set_wide_edges(now.gaelco3d_wide_edges);
 		keep("gaelco3d_edges", now.gaelco3d_wide_edges ? std::optional<std::string>(GAELCO3D_EDGES[1]) : std::nullopt);
+	}
+	if (now.aspect != was.aspect) {
+		m_display.set_aspect(static_cast<DisplayAspect>(now.aspect));
+		m_controls.set_picture_hole(m_display.picture_hole());
+		keep("aspect", now.aspect == 0 ? std::nullopt : std::optional<std::string>(ASPECTS[now.aspect]));
 	}
 	if (now.fullscreen != was.fullscreen) {
 		m_display.set_fullscreen(now.fullscreen);

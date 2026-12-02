@@ -39,6 +39,7 @@ layout(push_constant) uniform Compose {
 	float u_keyed_1, u_keyed_2, u_keyed_3d, u_above_1, u_above_2;
 	int u_invert_f, u_invert_b;
 	vec4 u_clear;
+	vec2 u_layer_x;
 };
 
 layout(location = 0) in vec2 p_texcoords;
@@ -61,9 +62,18 @@ uniform float u_above_2;
 uniform int u_invert_f;
 uniform int u_invert_b;
 uniform vec4 u_clear;
+uniform vec2 u_layer_x;
 
 in vec2 p_texcoords;
 #endif
+
+/* A layer at `at` of the picture: the screen of the hardware is where
+ * u_layer_x says in a wide picture (Display), (x - u_layer_x[0]) *
+ * u_layer_x[1]; off it, nothing */
+vec4 layer_at (sampler2D layer, vec2 at) {
+	at.s = (at.s - u_layer_x.x) * u_layer_x.y;
+	return (at.s < 0.0 || at.s > 1.0) ? vec4 (0.0) : texture (layer, at);
+}
 
 void main (void) {
 	vec2 p_texcoords_inv = vec2 (p_texcoords.s, 1.0 - p_texcoords.t);
@@ -72,17 +82,17 @@ void main (void) {
 	if (u_invert_f == 0)
 		texel_f = texture (u_front, p_texcoords);
 	else
-		texel_f = texture (u_front, p_texcoords_inv);
+		texel_f = layer_at (u_front, p_texcoords_inv);
 	texel_f = texel_f * u_mult_f;
 
 	if (u_invert_b == 0)
 		texel_b = texture (u_back,  p_texcoords);
 	else
-		texel_b = texture (u_back,  p_texcoords_inv);
+		texel_b = layer_at (u_back, p_texcoords_inv);
 	texel_b = texel_b * u_mult_b;
 
-	vec4 texel_1 = texture (u_layer1, p_texcoords_inv);
-	vec4 texel_2 = texture (u_layer2, p_texcoords_inv);
+	vec4 texel_1 = layer_at (u_layer1, p_texcoords_inv);
+	vec4 texel_2 = layer_at (u_layer2, p_texcoords_inv);
 	float on_1 = (u_mult_1 > 0.0) ? 1.0 : 0.0;
 	float on_2 = (u_mult_2 > 0.0) ? 1.0 : 0.0;
 	/* The key is the alpha bit: any non-zero alpha covers (the 2-bit
