@@ -166,9 +166,14 @@ bool vibration_on(const Settings &settings, const std::string &game);
  * does not say, or off); systems, those of these systems ("hikaru",
  * "gaelco", "gaelco3d", apart by commas; all, when it does not say). The last right line of
  * each says. */
+/* The size of the tiles of the library ([library] size): all on the screen,
+ * or four or three on a row, the rows that do not fit scrolled */
+inline constexpr const char *LIBRARY_SIZES[] = { "auto", "large", "huge" };
+
 struct LibraryFilter {
 	bool owned_only = false, variants = true;
 	std::vector<std::string> systems;	/* none: all */
+	size_t size = 0;			/* LIBRARY_SIZES */
 
 	bool operator==(const LibraryFilter &) const = default;
 	bool shows(const std::string &machine, bool variant, bool owned) const

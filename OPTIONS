@@ -212,6 +212,10 @@ apart by commas (see INPUTS below).
                                Gaelco Football and Smashing Drive; c82:
                                the TMS320C82 board of Rolling Extreme).
                                Default: all.
+ size          auto, large,    The tiles: auto as large as they all fit
+               huge            on the screen; large four on a row, huge
+                               three, the rows that do not fit scrolled.
+                               Default auto.
 
 [paths]
 

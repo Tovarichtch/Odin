@@ -398,6 +398,8 @@ library_filter_of(const Settings &settings)
 			filter.owned_only = *on_off_named(value);
 		} else if (key == "variants" && on_off_named(value)) {
 			filter.variants = *on_off_named(value);
+		} else if (key == "size" && index_named(LIBRARY_SIZES, value)) {
+			filter.size = *index_named(LIBRARY_SIZES, value);
 		} else if (key == "systems") {
 			filter.systems.clear();
 			for (size_t at = 0; at <= value.size();) {
@@ -713,6 +715,7 @@ known_settings(const GameList &games, int button)
 	                        { "paths", "artwork", artwork_folder() }, { "paths", "log", odin_data_dir() },
 	                        { "log", "verbose", "off" }, { "library", "owned_only", "off" },
 	                        { "library", "variants", "on" }, { "library", "systems", "" },
+	                        { "library", "size", LIBRARY_SIZES[0] },
 	                        { "menu", "classic", "off" },
 	                        { "menu", "animations", "on" }, { "menu", "theme", THEMES[0].key } });
 	for (size_t a = 0; a < MenuNav::ACTIONS; a++) {
