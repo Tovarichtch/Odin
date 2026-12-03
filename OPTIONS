@@ -13,6 +13,7 @@ Odin keeps its files in one folder:
  Linux     ~/.local/share/odin  (or $XDG_DATA_HOME/odin)
  Windows   %APPDATA%\odin
  macOS     ~/Library/Application Support/odin
+ Android   Odin in the phone's storage (always)
  Portable  beside the program: put an empty portable.txt (or odin.ini)
            there, and Odin keeps everything in that folder.
 
@@ -662,6 +663,8 @@ For developers (tests and debugging):
  ODIN_LISTS_TEST=1          No room for translucent pieces at first (a
                             test of the lists).
  ODIN_SPEED=1               Frames per second every 60 frames, on stderr.
+ ODIN_ROLLEXT_OUTPUTS=1     A line each time Rolling Extreme's outputs or
+                            its motor change.
  ODIN_STATS=1               Drawing and waiting times at the end.
  ODIN_DRAW_TIMES=1          The cost of each part of a frame's drawing.
  ODIN_LATE_DRAW=1           Draw a frame after the board ran the next one.

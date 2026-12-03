@@ -8,8 +8,8 @@
 Odin (ᚨ), Copyright (C) 2026 Réda Chérif-Touil
 Released under the GNU GPL, version 3 or later (see LICENSE).
 
-Odin emulates four arcade systems, for Linux, Windows and macOS, drawing
-with OpenGL or Vulkan:
+Odin emulates four arcade systems, for Linux, Windows, macOS and Android,
+drawing with OpenGL (OpenGL ES on Android) or Vulkan:
 
  SEGA Hikaru       low-level, running the real chips' programs where known
  Gaelco PowerVR    low-level too, the Neon 250's microcoded core running its
@@ -29,7 +29,8 @@ feedback (NASCAR, ATV Track, Smashing Drive, Speed Up, Rolling Extreme) or
 light guns (Brave Firefighters).
 Virtual-On saves to its card.
 Odin links cabinets over the network and sends the cabinet outputs as MAME
-does.
+does. A widescreen hack, off by default, opens the main view of the games
+to 16:9, nothing stretched, the 2D in the middle (page Display).
 
 
 GAMES
@@ -82,8 +83,9 @@ and mie; jvs13551, 18wheelr and srally2 are optional. The Gaelco 3D games
 need the boot program of the TMS320C31 (see INSTALL).
 
 The title screens and bezels of the games come in a separate pack,
-Odin-Artwork.zip, released with Odin: extract it beside the program. All
-rights to these pictures are reserved by SEGA.
+Odin-Artwork.zip, released with Odin: extract it beside the program (on
+Android, into the folder Odin of the phone). All rights to these pictures
+are reserved by SEGA and Gaelco, each for its games.
 
 INSTALL tells how to build and start Odin, OPTIONS lists every option and
 setting, TODO what is missing or guessed.
