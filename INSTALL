@@ -35,6 +35,14 @@ SDK (then: source ~/VulkanSDK/<version>/setup-env.sh), or use Homebrew:
  $ MOLTENVK=$(brew --prefix molten-vk)/lib/libMoltenVK.dylib \
        dist/macos/make-app.sh stage Odin.app
 
+Android (arm64, Android 11 or later). You need Java 17, Gradle 8.14, the
+Android SDK (its licences accepted), glslangValidator and awk:
+
+ $ gradle -p dist/android assembleRelease
+
+The APK is dist/android/build/outputs/apk/release/odin-release.apk, signed
+with the debug key.
+
 Build options (cmake -B build -D<option>=<value>):
 
  ODIN_NATIVE=OFF         No -march=native (for packages).
@@ -63,6 +71,10 @@ The default prefix is /usr/local. For a package:
 
  $ DESTDIR=<root> cmake --install build --prefix /usr
 
+Android: install the APK of the release (odin-android-arm64.apk). At its
+first start Odin asks to manage all files: allow it, then open Odin again.
+It keeps everything in the folder Odin of the phone's storage.
+
 
 FIRST START
 -----------
@@ -81,6 +93,8 @@ FIRST START
    tms32031). The others need none. Rolling Extreme needs MAME's roe.ic17
    (CRC 30f51686): an older dump of that chip (CRC a52bf5a1) has one bit
    wrong, and the game's own check finds it (sum DC6D, not DC65).
+   On Android the folder is Odin/roms in the phone's storage: "Games
+   folder..." takes it.
 
 2. Start Odin. Its library shows the games. Click "Games folder..." and
    choose your folder. A game with missing files says which files, and in
@@ -104,7 +118,8 @@ Pictures: the title screens of the library and the bezels (around the
 game, page Display, Bezel) come in Odin-Artwork.zip, released with Odin.
 Extract it beside the program: it makes the folder artwork/ there, which
 Odin then uses (an installed Odin: extract it into Odin's folder, see
-FILES). Pictures of your own go there under the same names.
+FILES; on Android, into the folder Odin of the phone). Pictures of your
+own go there under the same names.
 
 Optional sets: jvs13551 (the program of the I/O board), and for NASCAR
 18wheelr (its I/O board) and srally2 (its drive board, the motor of the
@@ -138,6 +153,11 @@ then that button with A.
 Moving the mouse over the window shows a bar at its top: it sets the same
 things as the menu, without pausing the game (not while the cursor is
 hidden, as when the mouse aims in Brave Firefighters: F7 shows it).
+
+Widescreen: page Display, Widescreen (hack), 16:9 or the shape of your
+screen. The main view of the game opens to the sides, nothing stretched;
+the 2D stays in the middle, and there is no bezel nor CRT screen then. It
+is a hack, off by default: the cabinets are 4:3.
 
 
 LIGHT GUNS
@@ -177,6 +197,11 @@ feedback. A wheel also steers Surf Planet. Rolling Extreme's force
 feedback is the handlebar's motor of the upright cabinet: the sit-down has
 none, and there its gamepad does not shake.
 
+NASCAR's gear lever is an H shifter: on the page Input each gear (N, 1 to
+4) can have a button of its own, besides shifting up and down. A shifter
+holds the gear while its button is held, N once let go; a key or a
+gamepad button leaves it in.
+
 Other joysticks (a flight stick for Planet Harriers) are set the same way.
 
 
@@ -210,6 +235,7 @@ the artwork and its log (odin.log) in its folder:
  Linux    ~/.local/share/odin
  Windows  %APPDATA%\odin
  macOS    ~/Library/Application Support/odin
+ Android  Odin in the phone's storage (always)
 
 Each folder can be changed on the page Paths of the menu (games, BIOS,
 artwork, saves, states, log). Another settings file: odin -c <file>.

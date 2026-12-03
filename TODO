@@ -117,6 +117,26 @@ rollext (Rolling Extreme)
 - The flames of the wheels were never compared with a cabinet: the known
   videos are too small (to check).
 
+Widescreen (the hack of page Display, off by default)
+
+- Rolling Extreme: a dark red block at the far left of a shop window
+  (frame 1620 of the demo), where the cabinet never showed anything:
+  perhaps the scenery as the game draws it (to check).
+- Smashing Drive: the lit signs at the top (frame 5100 of the demo)
+  differ from 4:3 in the middle too: perhaps their translucent pieces are
+  sorted otherwise, with more on the screen (to check).
+- Football Power: its TMS320C31 has more to draw, and 2 frames in 2,400
+  of the demo are cut short (none in 4:3). A player at the edge of the
+  4:3 may come half a frame later (to check).
+- Radikal Bikers keeps its own test of what is in view, 45 degrees: in
+  the outer sides it can leave small objects out.
+- At 1x a wide picture of the Gaelco 3D games and Rolling Extreme is the
+  graphics card's drawing, not the board's.
+- Drawn by the graphics card (-x 2 and up, or any wide picture), the 2D
+  pictures of the Gaelco 3D games have a thin light line at their left
+  edge. In 4:3 it is at the edge of the screen; wide, it shows.
+- No bezel nor CRT screen with a wide picture.
+
 
 NOT EMULATED OR GUESSED
 -----------------------
@@ -749,3 +769,9 @@ Host and user interface
   where a device that sends keys puts them (keyboard.hpp; to check).
 - On the page Input, X and Y of a gamepad clear a control or set it back
   at once, with no Undo: only Clear all has one (menu_session_input.cpp).
+- The widescreen ([display] aspect) is a HACK: each game is given a wider
+  screen in the numbers its program keeps for it (atvtrack.cpp,
+  rollext.cpp, gaelco3d.cpp; the Hikaru views reach further,
+  antarctic.hpp), the sky of the Gaelco 3D games is built wider and their
+  sides cleared (gaelco3d.cpp, gaelco3d_video.cpp), and the picture is
+  drawn wider around the 4:3 (display.hpp, picture.hpp).
