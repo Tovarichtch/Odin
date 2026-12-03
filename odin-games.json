@@ -28,6 +28,7 @@
 			"name" : "airtrix",
 			"title" : "Air Trix",
 			"mach" : "hikaru",
+			"widescreen" : true,
 			"sound_parts" : [
 				{ "part" : "speaker", "at" : "front_left", "board" : "main" },
 				{ "part" : "speaker", "at" : "front_right", "board" : "main" },
@@ -191,6 +192,7 @@
 			"name" : "braveff",
 			"title" : "Brave Firefighters",
 			"mach" : "hikaru",
+			"widescreen" : true,
 			"rom_board" : { "eprom_mb" : 2 },
 			"mie_eeprom" : "42414b300201010018000401010101002211111100000000000000000600010010a1040404003083de1770d03c7cc52083b50080ff000000000000000000f1cc42414b300201010018000401010101002211111100000000000000000600010010a1040404003083de1770d03c7cc52083b50080ff000000000000000000f1cc",
 			"controls" : [
@@ -305,6 +307,7 @@
 			"title" : "Planet Harriers",
 			"link" : { "cabinets" : 2 },
 			"mach" : "hikaru",
+			"widescreen" : true,
 			"seated" : true,
 			"sound_parts" : [
 				{ "part" : "speaker", "at" : "front_left", "board" : "main" },
@@ -418,6 +421,7 @@
 			"title" : "Star Wars Racer Arcade",
 			"link" : { "cabinets" : 4, "seat" : { "in" : "backup", "byte" : "0007", "bits" : 2 } },
 			"mach" : "hikaru",
+			"widescreen" : true,
 			"seated" : true,
 			"cabinets" : [ { "id" : "minideluxe", "name" : "Mini Deluxe" } ],
 			"sound_parts" : [
@@ -543,6 +547,7 @@
 			"title" : "NASCAR Arcade",
 			"link" : { "cabinets" : 8, "seat" : { "in" : "backup", "byte" : "14E3", "shift" : 2, "bits" : 4, "first" : 1 } },
 			"mach" : "hikaru",
+			"widescreen" : true,
 			"seated" : true,
 			"sound_parts" : [
 				{ "part" : "speaker", "at" : "front_left", "board" : "main" },
@@ -751,6 +756,7 @@
 			"title" : "Virtual-On",
 			"link" : { "cabinets" : 4, "seat" : { "in" : "mie", "byte" : "001E", "letter" : true } },
 			"mach" : "hikaru",
+			"widescreen" : true,
 			"card_reader" : "CRP-1231BR-10",
 			"rom_board" : { "eprom_mb" : 4 },
 			"mie_eeprom" : "4244583002000100180004010101010011000000000000000000000006000000000000000000000000000000000000000000000000000000000000000000349f4244583002000100180004010101010011000000000000000000000006000000000000000000000000000000000000000000000000000000000000000000349f",
@@ -853,6 +859,7 @@
 			"name" : "atvtrack",
 			"title" : "ATV Track",
 			"mach" : "atvtrack",
+			"widescreen" : true,
 			"seated" : true,
 			"sound_parts" : [
 				{ "part" : "speaker", "at" : "front_left", "channel" : 3 },
@@ -973,6 +980,7 @@
 			"name" : "gfootbal",
 			"title" : "Gaelco Football",
 			"mach" : "atvtrack",
+			"widescreen" : true,
 			"sound_parts" : [
 				{ "part" : "speaker", "at" : "front_left", "channel" : 3 },
 				{ "part" : "speaker", "at" : "front_right", "channel" : 2 },
@@ -1050,6 +1058,7 @@
 			"name" : "smashdrv",
 			"title" : "Smashing Drive",
 			"mach" : "smashdrv",
+			"widescreen" : true,
 			"seated" : true,
 			"sound_parts" : [
 				{ "part" : "speaker", "at" : "front_left", "channel" : 3 },
@@ -1186,6 +1195,7 @@
 			"name" : "radikalb",
 			"title" : "Radikal Bikers",
 			"mach" : "gaelco3d",
+			"widescreen" : true,
 			"sound_parts" : [
 				{ "part" : "speaker", "at" : "front_left", "channel" : 3 },
 				{ "part" : "speaker", "at" : "front_right", "channel" : 2 },
@@ -1571,6 +1581,7 @@
 			"title" : "Football Power (version 1.4)",
 			"cloneof" : "footbpow",
 			"mach" : "footbpow",
+			"widescreen" : true,
 			"sound_parts" : [
 				{ "part" : "speaker", "at" : "front_left", "channel" : 3 },
 				{ "part" : "speaker", "at" : "front_right", "channel" : 2 },
@@ -1921,6 +1932,7 @@
 			"name" : "speedup",
 			"title" : "Speed Up (version 2.20)",
 			"mach" : "speedup",
+			"widescreen" : true,
 			"seated" : true,
 			"wheel_motor" : true,
 			"learns_range" : true,
@@ -2443,6 +2455,7 @@
 			"name" : "surfplnt",
 			"title" : "Surf Planet (version 4.1)",
 			"mach" : "surfplnt",
+			"widescreen" : true,
 			"sound_parts" : [
 				{ "part" : "speaker", "at" : "front_left", "channel" : 3 },
 				{ "part" : "speaker", "at" : "front_right", "channel" : 2 },
@@ -3067,6 +3080,7 @@
 			"name" : "rollext",
 			"title" : "Rolling Extreme",
 			"mach" : "rollext",
+			"widescreen" : true,
 			"sound_parts" : [
 				{ "part" : "speaker", "at" : "front_left", "channel" : 3 },
 				{ "part" : "speaker", "at" : "front_right", "channel" : 2 },

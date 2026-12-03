@@ -39,6 +39,7 @@
 #include "odin/host/app/gaelco3d_play.hpp"
 #include "odin/host/app/rollext_play.hpp"
 #include "odin/machine/boards/hikaru/hikaru.hpp"
+#include "odin/machine/boards/hikaru/hikaru_draw.hpp"
 #include "odin/host/input/keyboard.hpp"
 #include "odin/host/app/library.hpp"
 #include "odin/host/app/log_file.hpp"
@@ -162,6 +163,7 @@ play(const Options &given, const std::string &name, const GameList &games, Setti
 	if (!board)
 		return Ended::FAILED;
 
+	display.set_widens(game->widescreen ? SCREEN_WIDTH : 0);
 	display.attach(*board, game->title);
 	Controls controls(keys, game->controls, game->outputs, settings, game->name);
 
@@ -216,6 +218,7 @@ play(const Options &given, const std::string &name, const GameList &games, Setti
 		ended = Ended::FAILED;
 	}
 	display.detach();
+	display.set_widens(0);
 	repeats::end();
 	return ended;
 }

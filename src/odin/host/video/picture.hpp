@@ -32,10 +32,13 @@ namespace odin {
 
 /* The hole a bezel leaves for the game (Display::set_bezel): where it is
  * in the bezel, in shares of its width and height from its top left
- * corner, and the size of the bezel; none while w is 0 */
+ * corner, and the size of the bezel; none while w is 0. And a wide
+ * picture (Display, HACK): that many pixels of a screen of 640 by 480 added
+ * on each side, the bezel not shown then. */
 struct PictureHole {
 	double x = 0.0, y = 0.0, w = 0.0, h = 0.0;
 	double bezel_w = 0.0, bezel_h = 0.0;
+	unsigned wide = 0;
 };
 
 /* The bezel shows where the window is wider than the screen of the
@@ -57,6 +60,17 @@ struct PictureRect {
 inline PictureRect
 picture_rect(unsigned window_w, unsigned window_h, const PictureHole &hole = {})
 {
+	if (hole.wide > 0) {
+		const unsigned across = 640 + 2 * hole.wide;
+		unsigned w = window_w, h = window_w * 480 / across;
+
+		if (h > window_h) {
+			h = window_h;
+			w = window_h * across / 480;
+		}
+		return { (window_w - w) / 2, (window_h - h) / 2, w, h };
+	}
+
 	unsigned w = window_w, h = window_w * 3 / 4;
 
 	if (hole.w > 0.0 && hole.h > 0.0 && bezel_shown(window_w, window_h)) {
@@ -78,7 +92,8 @@ picture_rect(unsigned window_w, unsigned window_h, const PictureHole &hole = {})
 }
 
 /* Where a pixel of a window is on its picture: 0 to 1 each way from the
- * top left corner, outside for a pixel off the picture. */
+ * top left corner, outside for a pixel off the picture; on the screen of
+ * the hardware in a wide picture, its sides outside. */
 struct PicturePoint {
 	double x, y;
 };
@@ -90,7 +105,9 @@ picture_point(int x, int y, unsigned window_w, unsigned window_h, const PictureH
 
 	if (rect.w == 0 || rect.h == 0)
 		return { -1.0, -1.0 };
-	return { (x + 0.5 - rect.x) / rect.w, (y + 0.5 - rect.y) / rect.h };
+	const double across = (640.0 + 2.0 * hole.wide) / 640.0, side = hole.wide / 640.0;
+
+	return { (x + 0.5 - rect.x) / rect.w * across - side, (y + 0.5 - rect.y) / rect.h };
 }
 
 } /* namespace odin */

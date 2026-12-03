@@ -38,8 +38,10 @@ layout(set = 0, binding = 1) uniform usampler2D u_table;
 layout(set = 0, binding = 2) uniform usampler2D u_palette;
 layout(push_constant) uniform Draw {
 	vec2 step;
+	vec2 half_w;
 } draw;
 #define STEP draw.step
+#define HALF draw.half_w
 #else
 /* u_sheet: the texture ROMs' 2048 x 16384 texels as 4096 x 8192; u_table:
  * the table of 0x90000000, 256 bytes a texel row; u_palette: 128 rows of
@@ -48,7 +50,9 @@ uniform usampler2D u_sheet;
 uniform usampler2D u_table;
 uniform usampler2D u_palette;
 uniform vec2 u_step;
+uniform vec2 u_half;
 #define STEP u_step
+#define HALF u_half
 #endif
 
 layout(location = 0) flat in vec4 v_q;
@@ -82,7 +86,7 @@ main()
 {
 	/* The point's place in the board's coordinates, from its own pixel:
 	 * the same for every packet, so equal depths stay equal */
-	float x = gl_FragCoord.x * STEP.x - 256.5;
+	float x = gl_FragCoord.x * STEP.x - HALF.x;
 	float y = gl_FragCoord.y * STEP.y - 191.5;
 	vec4 r = vec4(v_rect);
 

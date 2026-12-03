@@ -47,6 +47,9 @@ enum class DisplayApi : uint8_t { OPENGL, VULKAN };
  * scale above 1: finer as the rest; their corners on the pixels of the
  * hardware's screen; or over the pixels they cover there (Renderer) */
 enum class DisplayUpscaleMode : uint8_t { RAW, SNAP, NATIVE };
+/* HACK: the shape of a widening game's picture: the cabinet's 4:3, 16:9, or
+ * the display's shape; its 2D in the middle */
+enum class DisplayAspect : uint8_t { STANDARD, WIDE, SCREEN };
 
 /* A white border over the window for a light gun that finds the screen by
  * it (a Sinden): whether there is one, inside the edges of the window or of
@@ -86,6 +89,7 @@ struct DisplayOptions {
 	 * pixel wider on every side, instead of its own outline (the
 	 * default) */
 	bool wide_edges = false;
+	DisplayAspect aspect = DisplayAspect::STANDARD;
 };
 
 } /* namespace odin */

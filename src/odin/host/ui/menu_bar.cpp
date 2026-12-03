@@ -539,6 +539,13 @@ Menu::bar_display(BarItems &b)
 		if (b.choose("Polygon edges", EDGES_SHOWN, edges))
 			state.gaelco3d_wide_edges = edges == 1;
 	}
+	/* A game whose views widen, while it runs */
+	if (state.widens) {
+		int aspect = static_cast<int>(state.aspect);
+
+		if (b.choose("Widescreen (hack)", ASPECTS_SHOWN, aspect))
+			state.aspect = static_cast<unsigned>(aspect);
+	}
 	if (b.choose("Vertical sync", SYNCS, sync, !state.vsync_locked))
 		state.vsync = static_cast<unsigned>(sync);
 	ImGui::Separator();

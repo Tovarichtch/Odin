@@ -176,6 +176,10 @@ struct BarSettings {
 	/* The game that runs is on a Gaelco 3D board: its own picture at 1×,
 	 * its scenes redrawn by the graphics card above 1× */
 	bool own_picture = false;
+	/* HACK: the shape of a widening game's picture ([display] aspect), and
+	 * whether the game that runs widens (Game::widescreen) */
+	unsigned aspect = 0;
+	bool widens = false;
 	/* The game that runs is Rolling Extreme: its board's own picture at
 	 * every resolution, only enlarged by the graphics card */
 	bool board_picture = false;
@@ -645,6 +649,7 @@ public:
 	static constexpr const char *UPSCALE_MODES_SHOWN[] = { "Raw", "Snap 2D", "Native 2D" };
 	static constexpr const char *FIELDS_SHOWN[] = { "One picture", "Both fields" };
 	static constexpr const char *EDGES_SHOWN[] = { "Fine", "Wide" };
+	static constexpr const char *ASPECTS_SHOWN[] = { "4:3", "16:9", "Screen" };
 	static constexpr const char *FILTERS[] = { "Off", "2×", "4×", "8×", "16×" };
 	static constexpr unsigned ANISOTROPY[] = { 1, 2, 4, 8, 16 };
 	/* The place of an anisotropy among them; -1 for another */

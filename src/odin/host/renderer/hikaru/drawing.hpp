@@ -165,18 +165,20 @@ public:
 			repeats::error("inverted viewport clipping planes: %s", odin_viewport_str(&vp));
 	}
 	/* The clip window of a view in the pixels of a picture `scale` times
-	 * the screen, its lines counted from the bottom as the pictures keep
-	 * them; the scissor cuts what leaves the screen */
+	 * the screen and `wide` pixels wider on each side, its lines counted
+	 * from the bottom as the pictures keep them; the scissor cuts what
+	 * leaves the picture. A view across the screen spans them too. */
 	struct ClipWindow {
 		int32_t x, y, w, h;
 	};
-	static ClipWindow clip_window(const odin_viewport_t &vp, unsigned scale)
+	static ClipWindow clip_window(const odin_viewport_t &vp, unsigned scale, unsigned wide)
 	{
-		const int32_t n = static_cast<int32_t>(scale);
+		const int32_t n = static_cast<int32_t>(scale), s = static_cast<int32_t>(wide);
+		const int32_t l = odin_viewport_across(&vp) ? -s : static_cast<int32_t>(vp.clip.l);
+		const int32_t r = odin_viewport_across(&vp) ? static_cast<int32_t>(SCREEN_WIDTH) + s : static_cast<int32_t>(vp.clip.r);
 
-		return { static_cast<int32_t>(vp.clip.l) * n,
-			 (static_cast<int32_t>(SCREEN_HEIGHT) - static_cast<int32_t>(vp.clip.t)) * n,
-			 static_cast<int32_t>(vp.clip.r - vp.clip.l) * n, static_cast<int32_t>(vp.clip.t - vp.clip.b) * n };
+		return { (l + s) * n, (static_cast<int32_t>(SCREEN_HEIGHT) - static_cast<int32_t>(vp.clip.t)) * n,
+			 (r - l) * n, static_cast<int32_t>(vp.clip.t - vp.clip.b) * n };
 	}
 	/* Its second modelview: the first one where it has none */
 	static uint32_t modelview2_of(const odin_display_list_t &list, const odin_mesh_t &mesh, uint32_t first)
@@ -193,9 +195,11 @@ public:
 	static std::unique_ptr<Drawing> make_vk(vk::Context &card);
 	virtual ~Drawing() = default;
 
-	/* The pictures `scale` times finer, 1 at first; the kept ones carried
-	 * over, each pixel the nearest */
-	virtual void set_scale(unsigned scale) = 0;
+	/* The pictures `scale` times finer, 1 at first, and `wide` pixels of
+	 * the screen wider on each side, a wide picture (Display), 0 at first;
+	 * the kept ones carried over, each pixel the nearest, while `wide`
+	 * stays */
+	virtual void set_size(unsigned scale, unsigned wide) = 0;
 	/* Whether it draws Native 2D (MeshVariant::native: geometry shaders) */
 	virtual bool draws_native() const = 0;
 	/* Whether it sorts the translucent fragments of a scene of the Neon
@@ -334,11 +338,14 @@ public:
 
 protected:
 	/* A kept picture as read_kept() gives it, from the whole of one `scale`
-	 * times finer (RGBA, its lines in the same order) */
-	static void screen_of(const uint8_t *whole, unsigned scale, uint8_t *out)
+	 * times finer and `wide` pixels wider on each side (RGBA, its lines in
+	 * the same order): the screen alone */
+	static void screen_of(const uint8_t *whole, unsigned scale, unsigned wide, uint8_t *out)
 	{
+		const size_t width = size_t{SCREEN_WIDTH + 2 * wide} * scale;
+
 		for (unsigned y = 0; y < SCREEN_HEIGHT; y++) {
-			const uint8_t *row = whole + size_t{y} * scale * SCREEN_WIDTH * scale * 4;
+			const uint8_t *row = whole + (size_t{y} * scale * width + size_t{wide} * scale) * 4;
 
 			for (unsigned x = 0; x < SCREEN_WIDTH; x++, out += 4)
 				std::memcpy(out, row + size_t{x} * scale * 4, 4);

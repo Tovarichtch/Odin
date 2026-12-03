@@ -239,11 +239,14 @@ AtvGame::run_frame()
 	const DisplayUpscaleMode mode = m_display.upscale_mode();
 
 	/* Fall back to Snap without geometry shaders, as Renderer::draw_mesh
-	 * does */
-	m_board->set_look(m_display.scale(), static_cast<unsigned>(mode == DisplayUpscaleMode::NATIVE && !m_display.draws_native()
-	                                                                   ? DisplayUpscaleMode::SNAP
-	                                                                   : mode),
-	                  m_display.sorts_per_pixel());
+	 * does; neither in a wide picture (HACK), as there */
+	const DisplayUpscaleMode look = m_display.board_wide() ? DisplayUpscaleMode::RAW
+	                                : mode == DisplayUpscaleMode::NATIVE && !m_display.draws_native()
+	                                        ? DisplayUpscaleMode::SNAP
+	                                        : mode;
+
+	m_board->set_look(m_display.scale(), static_cast<unsigned>(look), m_display.sorts_per_pixel());
+	m_board->set_wide(m_display.board_wide());
 	m_board->run_frame();
 	m_ranges.follow(*m_board);
 	m_outputs.fill(0);
@@ -337,7 +340,13 @@ play_atvtrack(const Options &options, const Game &game, const GameList &games, S
 			std::fprintf(stderr, "cabinet: %s keeps no settings yet: set its %s cabinet once in its test menu\n",
 			             game.name.c_str(), model.name.c_str());
 	}
-	return play.run(running, running.ranges());
+	/* HACK: its main view may widen past 4:3 */
+	display.set_widens(game.widescreen ? Pmx1::WIDTH : 0);
+
+	const Ended ended = play.run(running, running.ranges());
+
+	display.set_widens(0);
+	return ended;
 }
 
 } /* namespace odin */

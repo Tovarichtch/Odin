@@ -39,13 +39,26 @@ layout(location = 2) flat out vec3 v_v;
 layout(location = 3) flat out uvec2 v_word;
 layout(location = 4) flat out ivec4 v_rect;
 
+/* Half the board's screen across, 256 (wider in a wide picture, a HACK),
+ * as that plus 0.5 and its inverse */
+#ifdef VULKAN
+layout(push_constant) uniform Draw {
+	vec2 step;
+	vec2 half_w;
+} draw;
+#define HALF draw.half_w
+#else
+uniform vec2 u_half;
+#define HALF u_half
+#endif
+
 void
 main()
 {
 	/* The board's 512 x 384 over the whole picture, its point (px, py)
 	 * centred on (px - 256, 192 - py), its top line at the top as
 	 * pmx.vert has it */
-	gl_Position = vec4((a_at.x + 256.5) / 256.0 - 1.0, (a_at.y - 192.5) / 192.0 + 1.0, 0.0, 1.0);
+	gl_Position = vec4((a_at.x + HALF.x) * HALF.y - 1.0, (a_at.y - 192.5) / 192.0 + 1.0, 0.0, 1.0);
 	v_q = a_q;
 	v_u = a_u;
 	v_v = a_v;

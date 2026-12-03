@@ -283,6 +283,7 @@ AtvTrack::load_state(const std::string &path)
 	/* With memory and chips loaded, restore their clocks */
 	m_sh[MASTER]->set_time(times[0]);
 	m_sh[SLAVE]->set_time(times[1]);
+	read_slope();
 	return true;
 }
 

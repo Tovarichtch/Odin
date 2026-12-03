@@ -30,6 +30,8 @@
 
 #include "odin/host/video/display.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 
 #include "odin/host/renderer/hikaru/renderer.hpp"
@@ -100,6 +102,27 @@ Display::covers_display(int w, int h) const
 	SDL_Rect whole{};
 
 	return SDL_GetDisplayBounds(SDL_GetDisplayForWindow(m_window), &whole) && w >= whole.w && h >= whole.h;
+}
+
+/* The pixels a wide picture adds on each side of the board's screen, to
+ * 16:9 or the display's shape: a multiple of 4, for the 4 x 4 dot patterns of
+ * the meshes (glsl/mesh.frag); in 640ths, the nearest whole */
+void
+Display::place_wide()
+{
+	double shape = 4.0 / 3.0;
+	SDL_Rect whole{};
+
+	if (m_board_w && m_aspect == DisplayAspect::WIDE)
+		shape = 16.0 / 9.0;
+	else if (m_board_w && m_aspect == DisplayAspect::SCREEN &&
+	         SDL_GetDisplayBounds(SDL_GetDisplayForWindow(m_window), &whole) && whole.h > 0)
+		shape = std::max(shape, static_cast<double>(whole.w) / whole.h);
+
+	const double board_w = m_board_w ? m_board_w : 640.0;
+	const long sides = 4 * std::lround((board_w * 0.75 * shape - board_w) / 8.0);
+
+	m_hole.wide = static_cast<unsigned>(std::lround(static_cast<double>(sides) * 640.0 / board_w));
 }
 
 void

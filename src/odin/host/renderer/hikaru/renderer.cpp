@@ -139,6 +139,8 @@ Renderer::take_frame(unsigned frame, unsigned window_w, unsigned window_h, const
 	m_frame.window_w = window_w;
 	m_frame.window_h = window_h;
 	m_frame.hole = hole;
+	/* The chip's sphere test sees what a wide picture shows (HACK) */
+	m_gpu->antarctic().set_wide(static_cast<float>(hole.wide));
 
 	update_debug();
 	for (unsigned i = 0; i < 2; i++)
@@ -156,6 +158,7 @@ Renderer::take_frame(unsigned frame, unsigned window_w, unsigned window_h, const
 void
 Renderer::draw_frame()
 {
+	resize(m_scale, m_frame.hole.wide);
 	m_times.begin();
 	forget_held();
 	show();
@@ -340,9 +343,9 @@ Renderer::compose()
 }
 
 void
-Renderer::set_scale(unsigned scale)
+Renderer::resize(unsigned scale, unsigned wide)
 {
-	if (scale == m_scale)
+	if (scale == m_scale && wide == m_wide)
 		return;
 	if (scale < 1)
 		fatal("a scale of zero");
@@ -350,8 +353,9 @@ Renderer::set_scale(unsigned scale)
 	/* The pictures are whole once the last list is counted. */
 	check_last_list();
 
-	m_card->set_scale(scale);
+	m_card->set_size(scale, wide);
 	m_scale = scale;
+	m_wide = wide;
 	size_lists(room_at_start());
 	forget_held();
 }

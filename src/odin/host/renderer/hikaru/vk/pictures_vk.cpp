@@ -44,8 +44,9 @@ struct ComposePush {
 	float keyed_1, keyed_2, keyed_3d, above_1, above_2;
 	int32_t invert_f, invert_b;
 	float clear[4];
+	float layer_x[2];
 };
-static_assert(sizeof(ComposePush) == 64);
+static_assert(sizeof(ComposePush) == 72);
 
 /* What the presentation is pushed, as present.frag has it */
 struct PresentPush {
@@ -148,12 +149,12 @@ VkDrawing::destroy_pictures(bool kept_too)
 }
 
 void
-VkDrawing::copy_picture(VkCommandBuffer cb, vk::Image &from, vk::Image &to)
+VkDrawing::copy_picture(VkCommandBuffer cb, vk::Image &from, vk::Image &to, int32_t inset)
 {
 	const VkImageBlit blit{ { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
 	                        { { 0, 0, 0 }, { static_cast<int32_t>(from.w), static_cast<int32_t>(from.h), 1 } },
 	                        { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
-	                        { { 0, 0, 0 }, { static_cast<int32_t>(to.w), static_cast<int32_t>(to.h), 1 } } };
+	                        { { inset, 0, 0 }, { static_cast<int32_t>(to.w) - inset, static_cast<int32_t>(to.h), 1 } } };
 
 	m_card.barrier(cb, from, vk::COPIED_FROM);
 	m_card.barrier(cb, to, vk::COPIED_TO);
@@ -171,19 +172,21 @@ VkDrawing::copy_whole(VkCommandBuffer cb, vk::Image &from, vk::Image &to, VkImag
 }
 
 void
-VkDrawing::set_scale(unsigned scale)
+VkDrawing::set_size(unsigned scale, unsigned wide)
 {
 	vk::Image old[KEPT];
+	const bool carried = wide == m_wide;
 
-	if (scale == m_scale)
+	if (scale == m_scale && carried)
 		return;
 	std::copy(std::begin(m_kept), std::end(m_kept), std::begin(old));
 	destroy_pictures(false);
 	m_scale = scale;
+	m_wide = wide;
 	build_pictures();
 
 	const VkCommandBuffer cb = m_card.commands();
-	for (unsigned i = 0; i < KEPT; i++)
+	for (unsigned i = 0; carried && i < KEPT; i++)
 		copy_picture(cb, old[i], kept(i));
 	m_card.later([card = &m_card, old]() mutable {
 		for (vk::Image &image : old)
@@ -267,7 +270,9 @@ VkDrawing::compose(const Compose &c, unsigned shown, const bool layers[2])
 	const ComposePush push{ c.factor, c.mult_front, c.mult_back, c.mult_alone[0], c.mult_alone[1],
 		                c.keyed[0] ? 1.0f : 0.0f, c.keyed[1] ? 1.0f : 0.0f, c.keyed_3d ? 1.0f : 0.0f,
 		                c.above[0] ? 1.0f : 0.0f, c.above[1] ? 1.0f : 0.0f, c.invert_front ? 1 : 0,
-		                c.invert_back ? 1 : 0, { c.clear[0], c.clear[1], c.clear[2], c.clear[3] } };
+		                c.invert_back ? 1 : 0, { c.clear[0], c.clear[1], c.clear[2], c.clear[3] },
+		                { static_cast<float>(m_wide * m_scale) / static_cast<float>(width()),
+		                  static_cast<float>(width()) / static_cast<float>(SCREEN_WIDTH * m_scale) } };
 
 	for (vk::Image *input : inputs)
 		if (input->layout != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
@@ -316,12 +321,14 @@ VkDrawing::present(PictureRect rect, unsigned window_w, unsigned window_h)
 		clear(cb, window, 1.0f);
 
 	/* A filter takes the picture at the size of the screen of the
-	 * hardware, a finer one brought down to it as below */
+	 * hardware (and its wide sides), a finer one brought down to it as
+	 * below */
 	if (m_filter) {
-		vk::Image &frame = m_filter->frame(SCREEN_WIDTH, SCREEN_HEIGHT);
+		const unsigned screen_w = width() / m_scale;
+		vk::Image &frame = m_filter->frame(screen_w, SCREEN_HEIGHT);
 		const PresentPush push{ { 0.0f, 0.0f, static_cast<float>(m_scale), static_cast<float>(m_scale) }, 0.0f };
 
-		through(frame, { { 0, 0 }, { SCREEN_WIDTH, SCREEN_HEIGHT } }, push, VK_ATTACHMENT_LOAD_OP_LOAD);
+		through(frame, { { 0, 0 }, { screen_w, SCREEN_HEIGHT } }, push, VK_ATTACHMENT_LOAD_OP_LOAD);
 		m_filter->draw(window, x, y, w, h, m_filter_frames++);
 		return;
 	}
@@ -405,7 +412,7 @@ VkDrawing::read_kept(std::span<uint8_t> pictures)
 	}
 	m_card.send_and_wait();
 	for (unsigned i = 0; i < KEPT; i++)
-		screen_of(out[i]->bytes, m_scale, &pictures[i * size]);
+		screen_of(out[i]->bytes, m_scale, m_wide, &pictures[i * size]);
 }
 
 void
@@ -422,7 +429,7 @@ VkDrawing::write_kept(std::span<const uint8_t> pictures)
 		std::memcpy(in.bytes, &pictures[i * size], size);
 		m_card.barrier(cb, m_state, vk::COPIED_TO);
 		m_fn.vkCmdCopyBufferToImage(cb, in.buffer, m_state.image, m_state.layout, 1, &region);
-		copy_picture(cb, m_state, kept(i));
+		copy_picture(cb, m_state, kept(i), static_cast<int32_t>(m_wide * m_scale));
 	}
 }
 

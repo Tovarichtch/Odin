@@ -51,6 +51,8 @@ struct Gaelco3dVertex {
 	uint32_t texture;	/* W11 */
 	uint32_t bank;		/* W10 bits 0-6; NATIVE: drawn on the board's pixels */
 	static constexpr uint32_t NATIVE = 0x100;
+	/* HACK, a wide picture: its pixels emptied, the farthest, shown black */
+	static constexpr uint32_t CLEAR = 0x200;
 };
 
 /* Polygons drawn the same way, three vertices per triangle: those of bank

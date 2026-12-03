@@ -243,6 +243,9 @@ public:
 	void set_transfer_log(FILE *out) { m_transfer_log = out; }
 	/* What the chip cannot do is told there, stderr; the tests silence it */
 	void set_log(FILE *out) { m_log = out; }
+	/* HACK, a wide picture: the views across the screen reach that many
+	 * pixels further on each side (is_lod_sphere_visible) */
+	void set_wide(float wide) { m_wide = wide; }
 
 private:
 	/* antarctic.cpp: the program (its table of instructions in
@@ -428,6 +431,7 @@ private:
 	std::span<uint8_t> m_cmdram, m_ram_s;
 	std::span<uint8_t> m_texram[2];
 	AntarcticState m_s;
+	float m_wide = 0.0f;
 
 	/* The vertices on their way to triangles: the last three, and the
 	 * number of triangles of the mesh being built, which go straight to

@@ -375,6 +375,8 @@ struct Game {
 	 * positions the board reads on its ADC channels 2 and 3 (ATV Track):
 	 * "motion_platform" in the list, false when it does not say */
 	bool motion_platform = false;
+	/* HACK: its main view may widen past 4:3 ("widescreen" in the list) */
+	bool widescreen = false;
 	/* The parts of its sound, for the page Audio: "sound_parts" in the
 	 * list; none when it does not say (a left and a right speaker of the
 	 * main board) */

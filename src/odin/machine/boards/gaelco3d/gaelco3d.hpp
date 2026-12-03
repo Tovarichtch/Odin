@@ -141,6 +141,12 @@ public:
 	/* Above the board's resolution: the host GPU draws each field
 	 * (Gaelco3dVideo::set_gpu, take_scene) */
 	void set_gpu(bool on, bool native, bool wide) { m_video.set_gpu(on, native, wide); }
+	/* HACK, a wide picture: `wide` 640ths more on each side */
+	void set_wide(unsigned wide)
+	{
+		m_wide = wide;
+		m_video.set_sides((wide * Gaelco3dVideo::WIDTH + 639) / 640);
+	}
 	Gaelco3dScene take_scene() { return m_video.take_scene(); }
 	/* The ranges the program has learned for its analog channels since
 	 * power-on (Speed Up; none for the other games, or before it has
@@ -273,6 +279,16 @@ private:
 	std::vector<uint32_t> m_tms_rom;
 	std::string m_name;
 	Gaelco3dVideo m_video;
+	/* HACK, a wide picture: its sides; each word it changes (widen_view) */
+	unsigned m_wide = 0;
+	struct Widened {
+		uint32_t at, own, wide, written;
+		enum : uint8_t { WORD, SLOPE, RATIO, IMMEDIATE, COS, SIN, TWICE } kind;
+	};
+	std::vector<Widened> m_widened;
+	void build_sky();
+	static uint32_t view_word(const Widened &w, unsigned wide);
+	void widen_view();
 
 	std::array<uint32_t, 0x4000> m_ram{};
 	std::array<uint32_t, 0x4000> m_palette_ram{};

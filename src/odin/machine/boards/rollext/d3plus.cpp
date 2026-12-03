@@ -805,6 +805,20 @@ D3plus::end_scene()
 	m_last_scene = std::move(scene);
 }
 
+/* The clip rectangle of a scene: that of the whole screen reaches the sides
+ * of a wide picture (set_wide), which its 9-bit fields cannot say */
+std::array<int32_t, 4>
+D3plus::scene_clip() const
+{
+	std::array<int32_t, 4> clip = m_s.clip;
+
+	if (clip[0] <= -256 && clip[1] >= 255) {
+		clip[0] = -256 - m_wide;
+		clip[1] = 255 + m_wide;
+	}
+	return clip;
+}
+
 /* A packet into the scene, with what draw() reads of it (same words, same
  * fields); the GPU works its points out (d3plus_draw.frag). A quad is two
  * triangles, 0 1 2 and 0 2 3: MEASURED, they hold every
@@ -855,8 +869,10 @@ D3plus::scene_packet(const std::array<uint64_t, PACKET> &packet)
 	corner.v[2] = real(22);
 	corner.texture = x0 | y0 << 11;
 	corner.mode = (w0 >> 8 & 0x7F) | level << 8 | static_cast<uint32_t>(m_scene.palettes.size() - 1) << 12;
+	const std::array<int32_t, 4> clip = scene_clip();
+
 	for (unsigned k = 0; k < 4; k++)
-		corner.rect[k] = static_cast<int16_t>(m_s.clip[k]);
+		corner.rect[k] = static_cast<int16_t>(clip[k]);
 
 	const size_t first = m_scene.vertices.size();
 	const auto put = [&](double x, double y) {
@@ -880,7 +896,7 @@ D3plus::scene_packet(const std::array<uint64_t, PACKET> &packet)
 		/* The lines and points draw() covers: its rule and its
 		 * arithmetic, line by line; lines of the same points make one
 		 * rectangle of the board's points */
-		const auto [xmin, xmax, ymin, ymax] = m_s.clip;
+		const auto [xmin, xmax, ymin, ymax] = clip;
 		double top = vy[0], bottom = vy[0];
 
 		for (unsigned k = 1; k < corners; k++) {
@@ -970,7 +986,8 @@ D3plus::scene_packet(const std::array<uint64_t, PACKET> &packet)
 				continue;
 			}
 
-			const int from_x = std::max(static_cast<int>(from), -256), to_x = std::min(static_cast<int>(to), 255);
+			const int from_x = std::max(static_cast<int>(from), -256 - m_wide);
+			const int to_x = std::min(static_cast<int>(to), 255 + m_wide);
 
 			if (kept_first <= kept_last && from_x == kept_first && to_x == kept_last) {
 				kept_bottom = sy;

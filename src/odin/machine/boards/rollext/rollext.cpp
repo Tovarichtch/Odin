@@ -200,6 +200,7 @@ Rollext::run_frame()
 
 	m_sound.clear();
 	m_option_sound.clear();
+	widen_screen();
 	m_d3plus.frame_start(m_s.frame);
 	if (m_sound_dump)
 		std::fprintf(m_sound_dump, "F %u %llu %08X %08X %08X\n", m_s.frame,
@@ -216,6 +217,29 @@ Rollext::run_frame()
 	m_chip->run_rounded(end);
 	m_d3plus.run(m_chip->cycles());
 	m_s.frame++;
+}
+
+/* The game divides its screen's width, 512.0 (0x400406A8, its only one), by
+ * twice its projection distance: the side slope past which it leaves things
+ * out (0x40040684). HACK: the wider width, over 512 or a width this wrote */
+void
+Rollext::widen_screen()
+{
+	constexpr uint32_t AT = 0x400406A8;
+	const float width = 512.0f + 2.0f * static_cast<float>(m_wide);
+	uint64_t now = 0;
+	uint32_t bits = 0;
+	float was = 0.0f;
+
+	std::memcpy(&bits, &width, sizeof(bits));
+	if (!m_chip->tc_read(AT, 2, now) || now == bits)
+		return;
+	const uint32_t word = static_cast<uint32_t>(now);
+
+	std::memcpy(&was, &word, sizeof(was));
+	if (was < 512.0f || was > 4096.0f || was != std::floor(was))
+		return;
+	m_chip->tc_write(AT, 2, bits);
 }
 
 /* A sample period: the DACs take the frame in their latch, then the board

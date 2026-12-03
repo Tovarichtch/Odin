@@ -226,7 +226,7 @@ GlDrawing::upload_viewport(const odin_mesh_t &mesh)
 	 * hikaru_draw.hpp), whatever the program; OpenGL counts the lines from
 	 * the bottom. */
 	if (m_scissor_vp_index != mesh.vp_index) {
-		const ClipWindow clip = clip_window(vp, m_scale);
+		const ClipWindow clip = clip_window(vp, m_scale, m_wide);
 
 		m_scissor_vp_index = mesh.vp_index;
 		glScissor(clip.x, clip.y, clip.w, clip.h);
@@ -244,7 +244,7 @@ GlDrawing::upload_viewport(const odin_mesh_t &mesh)
 	if (m_debug.log)
 		log("vp  = %s", odin_viewport_str(&vp));
 
-	view_projection(vp, projection);
+	view_projection(vp, projection, static_cast<float>(m_wide));
 	glUniformMatrix4fv(locs.projection, 1, GL_FALSE, &projection[0][0]);
 
 	/* The depth queue and the fog of the view (hikaru_draw.hpp) */

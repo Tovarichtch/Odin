@@ -32,6 +32,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -412,6 +413,7 @@ Gaelco3d::Gaelco3d(Roms roms)
 	m_tms_cycles = m_roms.m68000 ? TMS16_CYCLES : TMS_CYCLES;
 	m_tms = std::make_unique<Tms32031>(m_dsp_bus, m_roms.boot);
 	m_tms->set_rom(0x400000, m_tms_rom);
+	build_sky();
 	m_adsp = std::make_unique<Adsp2115>(m_sound_bus);
 	if (m_roms.kick_sensors && m_roms.pic.size() >= 1024) {
 		/* 512 words of 14 bits, low byte first */
@@ -1303,9 +1305,297 @@ Gaelco3d::adsp_loop()
 	}
 }
 
+/* HACK, for a wide picture: each game's sky strip, which slides with the
+ * heading and repeats, built again with one more column at each end (the
+ * column one repeat away), for room the game never reads; it is there, and
+ * the table of models points at it, while the picture is wide (widen_view). With it, the
+ * words that keep the game to 4:3. Nothing unless every word is the game's
+ * and each model writes back the same. Radikal Bikers keeps its 45 degree
+ * test of objects (at f = 300 it drops small ones in the outer sides). */
+void
+Gaelco3d::build_sky()
+{
+	/* Vertices as floats, or 16-bit integers two to a word (PACKED);
+	 * corners as pointers to the turned vertices, or as numbers */
+	enum Format { POINTERS, PACKED, NUMBERED };
+	struct Word {
+		uint32_t at, own;
+		decltype(Widened::kind) kind;
+	};
+	struct Sky {
+		uint32_t table, free, end, empty;
+		Format format;
+		float repeat, column;
+		uint32_t models;
+		std::array<std::pair<uint32_t, uint32_t>, 3> model;
+		std::array<Word, 3> words;
+	};
+	static constexpr std::array<Sky, 4> SKIES{ {
+		/* Speed Up: side slope 288 / 400, ratio 216 / 288 */
+		{ 0x428000, 0x47918F, 0x480000, 0xFFFFFFFF, POINTERS, 2720.0f, 170.0f, 3,
+		  { { { 0xD3, 0x17834 }, { 0xD4, 0x17C3E }, { 0xD5, 0x18048 } } },
+		  { { { 0x809C7B, 0xFF3851EB, Widened::SLOPE }, { 0x809C7C, 0xFF400000, Widened::RATIO }, {} } } },
+		/* Radikal Bikers: FLOAT 0x120 */
+		{ 0x42A000, 0x600000, 0x800000, 0, POINTERS, 2720.0f, 170.0f, 3,
+		  { { { 0x1A7, 0x811C1 }, { 0x1A8, 0x81851 }, { 0x1A9, 0x81EE1 } } },
+		  { { { 0x809C9C, 0x05E20120, Widened::IMMEDIATE }, {}, {} } } },
+		/* Surf Planet: -cos and -sin of atan(288 / 400) */
+		{ 0x427FFF, 0x5EE5B6, 0x600000, 0xFFFFFFFF, PACKED, 512.0f, 256.0f, 1, { { { 0, 0x95A } } },
+		  { { { 0x809C73, 0xFFB03F4A, Widened::COS }, { 0x809C74, 0xFFEA6B02, Widened::SIN }, {} } } },
+		/* Football Power: its main CPU's 576 = 2 x 288 (below) */
+		{ 0x427FFF, 0x6FA38D, 0x7FA38D, 0x1401DC82, NUMBERED, 512.0f, 256.0f, 1, { { { 0x13E, 0xE6DF } } }, {} },
+	} };
+	using Vertex = std::array<float, 3>;
+	struct Polygon {
+		uint32_t head;
+		std::vector<uint32_t> corners, rest;
+	};
+	constexpr uint32_t ROM = 0x400000, SLOT = 0x809803;
+	const auto word = [this](uint32_t at) { return at - ROM < m_tms_rom.size() ? m_tms_rom[at - ROM] : 0u; };
+	const auto game = std::find_if(SKIES.begin(), SKIES.end(), [&word](const Sky &sky) {
+		return std::all_of(sky.model.begin(), sky.model.begin() + sky.models,
+		                   [&](const auto &model) { return word(sky.table + model.first) == model.second; });
+	});
+
+	if (game == SKIES.end())
+		return;
+
+	const bool packed = game->format == PACKED, numbered = game->format == NUMBERED;
+	uint32_t top = 0;
+	const auto read = [&](uint32_t at, std::vector<Vertex> &vertex, std::vector<Polygon> &polygon) {
+		const uint32_t count = packed ? word(at) >> 16 : word(at) & 0xFFFF,
+		               polygons = packed ? word(at) & 0xFFFF : word(at + 1);
+
+		top = packed ? 0 : word(at) & 0xFFFF0000;
+
+		if (count > 170 || polygons > 170)
+			return false;
+		at += packed ? 1 : 2;
+		vertex.resize(count);
+		for (uint32_t i = 0; i < 3 * count; i++) {
+			const uint32_t w = word(at + (packed ? i / 2 : i));
+
+			vertex[i / 3][i % 3] = packed ? static_cast<int16_t>(i & 1 ? w : w >> 16) : Tms32031::to_float(w);
+		}
+		at += packed ? (3 * count + 1) / 2 : 3 * count;
+		for (uint32_t k = 0; k < polygons; k++) {
+			Polygon q;
+			const uint32_t n = packed ? word(at) >> 16 : numbered ? word(at) : word(at) & 7,
+			               length = packed ? 10 : numbered ? n + 13 : n + 9;
+
+			q.head = packed ? n : word(at);
+			for (uint32_t c = 0; packed && n < 5 && c <= n; c++)
+				q.corners.push_back(c & 1 ? word(at + (c + 1) / 2) >> 16 : word(at + c / 2) & 0xFFFF);
+			for (uint32_t c = 1; numbered && n < 8 && c <= n + 1; c++)
+				q.corners.push_back(word(at + c));
+			for (uint32_t c = 1; game->format == POINTERS && c <= n; c++)
+				q.corners.push_back((word(at + c) - SLOT) / 6);
+			for (uint32_t i = packed ? 3 : numbered ? n + 2 : n + 1; i < length; i++)
+				q.rest.push_back(word(at + i));
+			if (q.corners.empty() || std::any_of(q.corners.begin(), q.corners.end(), [&](uint32_t c) { return c >= count; }))
+				return false;
+			polygon.push_back(std::move(q));
+			at += length;
+		}
+		return true;
+	};
+	const auto write = [&](const std::vector<Vertex> &vertex, const std::vector<Polygon> &polygon) {
+		const uint32_t count = static_cast<uint32_t>(vertex.size()), polygons = static_cast<uint32_t>(polygon.size());
+		std::vector<uint32_t> words{ packed ? count << 16 | polygons : top | count }, halves;
+
+		if (!packed)
+			words.push_back(polygons);
+		for (const Vertex &v : vertex)
+			for (const float c : v) {
+				if (packed)
+					halves.push_back(static_cast<uint16_t>(static_cast<int16_t>(c)));
+				else
+					words.push_back(Tms32031::from_float(c));
+			}
+		halves.resize((halves.size() + 1) & ~size_t{ 1 });
+		for (size_t i = 0; i < halves.size(); i += 2)
+			words.push_back(halves[i] << 16 | halves[i + 1]);
+		for (const Polygon &q : polygon) {
+			if (packed) {
+				std::array<uint32_t, 6> h{ q.head };
+
+				std::copy(q.corners.begin(), q.corners.end(), h.begin() + 1);
+				words.insert(words.end(), { h[0] << 16 | h[1], h[2] << 16 | h[3], h[4] << 16 | h[5] });
+			} else {
+				words.push_back(q.head);
+				for (const uint32_t c : q.corners)
+					words.push_back(numbered ? c : SLOT + 6 * c);
+			}
+			words.insert(words.end(), q.rest.begin(), q.rest.end());
+		}
+		return words;
+	};
+	std::vector<Widened> widened;
+	std::vector<uint32_t> sky;
+	uint32_t free = game->free;
+
+	for (uint32_t m = 0; m < game->models; m++) {
+		const auto [id, offset] = game->model[m];
+		const uint32_t base = game->table + offset;
+		std::vector<Vertex> vertex;
+		std::vector<Polygon> polygon;
+
+		if (!read(base, vertex, polygon))
+			return;
+
+		/* Written back, the model must be the game's word for word */
+		const std::vector<uint32_t> own = write(vertex, polygon);
+
+		for (uint32_t i = 0; i < own.size(); i++)
+			if (own[i] != word(base + i))
+				return;
+		for (const Polygon &q : polygon)
+			sky.push_back(q.rest[packed ? 1 : numbered ? 2 : 0]);
+
+		/* The x of a polygon's corners, from its least to its most */
+		const auto across = [&vertex](const Polygon &q) {
+			float lo = 1e30f, hi = -1e30f;
+
+			for (const uint32_t c : q.corners) {
+				lo = std::min(lo, vertex[c][0]);
+				hi = std::max(hi, vertex[c][0]);
+			}
+			return std::pair{ lo, hi };
+		};
+		float least = 1e30f, most = -1e30f;
+
+		for (const Vertex &v : vertex) {
+			least = std::min(least, v[0]);
+			most = std::max(most, v[0]);
+		}
+
+		const float repeat = game->repeat, column = game->column;
+		std::vector<Vertex> grown = vertex;
+		std::vector<Polygon> added;
+		const auto place = [&grown](const Vertex &v) {
+			for (size_t i = 0; i < grown.size(); i++)
+				if (grown[i] == v)
+					return static_cast<uint32_t>(i);
+			grown.push_back(v);
+			return static_cast<uint32_t>(grown.size() - 1);
+		};
+
+		for (const auto &[lo, shift] : { std::pair{ least + repeat - column, -repeat }, std::pair{ most - repeat, repeat } })
+			for (const Polygon &q : polygon) {
+				if (across(q) != std::pair{ lo, lo + column })
+					continue;
+
+				Polygon copy = q;
+
+				for (uint32_t &c : copy.corners) {
+					Vertex v = vertex[c];
+
+					v[0] += shift;
+					c = place(v);
+				}
+				added.push_back(copy);
+			}
+		polygon.insert(polygon.end(), added.begin(), added.end());
+
+		const std::vector<uint32_t> words = write(grown, polygon);
+
+		if (added.empty() || grown.size() > 170 || free + words.size() > game->end)
+			return;
+		for (uint32_t i = 0; i < words.size(); i++) {
+			if (word(free + i) != game->empty)
+				return;
+			widened.push_back({ free + i, game->empty, words[i], game->empty, Widened::WORD });
+		}
+		widened.push_back({ game->table + id, offset, free - game->table, offset, Widened::WORD });
+		free += static_cast<uint32_t>(words.size());
+	}
+	for (const Word &w : game->words)
+		if (w.at)
+			widened.push_back({ w.at, w.own, 0, w.own, w.kind });
+	if (numbered) {
+		/* Its only five move.w #0x240,D4 and five #-0x240,D4, where it
+		 * works its side planes out from f */
+		unsigned found[2] = {};
+
+		for (uint32_t at = 0; at + 4 <= m_roms.program.size(); at += 2) {
+			const uint8_t *const p = &m_roms.program[at];
+			const uint32_t value = p[2] << 8 | p[3];
+
+			if (p[0] == 0x38 && p[1] == 0x3C && (value == 0x0240 || value == 0xFDC0)) {
+				found[value >> 15]++;
+				widened.push_back({ at + 2, value, 0, value, Widened::TWICE });
+			}
+		}
+		if (found[0] != 5 || found[1] != 5)
+			return;
+	}
+	m_widened = std::move(widened);
+	std::sort(sky.begin(), sky.end());
+	sky.erase(std::unique(sky.begin(), sky.end()), sky.end());
+	m_video.set_sky(std::move(sky));
+}
+
+/* A word for a picture `wide` 640ths wider on each side (the game's own for
+ * none), made from its half width */
+uint32_t
+Gaelco3d::view_word(const Widened &w, unsigned wide)
+{
+	const float half = 288.0f + static_cast<float>(wide) * 576.0f / 640.0f;
+
+	if (!wide)
+		return w.own;
+	switch (w.kind) {
+	case Widened::SLOPE:
+		return Tms32031::from_float(half / 400.0f);
+	case Widened::RATIO:
+		return Tms32031::from_float(216.0f / half);
+	case Widened::IMMEDIATE:
+		return (w.own & 0xFFFF0000) | static_cast<uint32_t>(std::ceil(half));
+	case Widened::COS:
+		return Tms32031::from_float(-400.0f / std::hypot(400.0f, half));
+	case Widened::SIN:
+		return Tms32031::from_float(-half / std::hypot(400.0f, half));
+	case Widened::TWICE:
+		return static_cast<uint16_t>((w.own & 0x8000 ? -2 : 2) * static_cast<int>(std::ceil(half)));
+	default:
+		return w.wide;
+	}
+}
+
+/* At each frame: the words of build_sky the wide way, or back */
+void
+Gaelco3d::widen_view()
+{
+	for (Widened &w : m_widened) {
+		const uint32_t want = view_word(w, m_wide);
+
+		if (w.at >= 0x800000) {
+			/* Read each time: the DSP may be given its program again */
+			const uint32_t now = m_tms->ram_word(w.at);
+
+			if (now != want && (now == w.own || now == w.written))
+				m_tms->set_ram_word(w.at, want);
+		} else if (want == w.written) {
+			continue;
+		} else if (w.kind == Widened::TWICE) {
+			uint8_t *const p = &m_roms.program[w.at];
+			const uint32_t now = static_cast<uint32_t>(p[0] << 8 | p[1]);
+
+			if (now != w.own && now != w.written)
+				continue;
+			p[0] = static_cast<uint8_t>(want >> 8);
+			p[1] = static_cast<uint8_t>(want);
+		} else {
+			m_tms_rom[w.at - 0x400000] = want;
+		}
+		w.written = want;
+	}
+}
+
 void
 Gaelco3d::run_frame()
 {
+	widen_view();
 	m_sound.clear();
 	m_option_sound.clear();
 	m_woofer_sound.clear();
@@ -1556,6 +1846,12 @@ Gaelco3d::load_state(const std::string &path)
 		m_main16->skip(main16_cycles - m_main16->cycles());
 	}
 	m_tms->load(*tms);
+	/* HACK, a wide picture: a DSP word of the state is the game's own, or
+	 * ours when a wide picture wrote it (widen_view) */
+	for (Widened &w : m_widened)
+		for (unsigned wide = 0; w.at >= 0x800000 && wide <= 640; wide++)
+			if (!wide || view_word(w, wide) == m_tms->ram_word(w.at))
+				w.written = view_word(w, wide);
 	m_adsp->load(*adsp);
 	for (unsigned i = 0; i < balls.size(); i++)
 		if (m_balls[i])

@@ -93,7 +93,7 @@ flat_on_screen(const odin_display_list_t &list, const odin_mesh_t &mesh, bool un
 
 	float projection[4][4];
 
-	view_projection(list.vp_list[mesh.vp_index], projection);
+	view_projection(list.vp_list[mesh.vp_index], projection, 0.0f);
 	for (uint32_t i = 0; i < mesh.num_instances; i++) {
 		const float (&m)[4][4] = list.mv_list[mesh.mv_index + i].mtx;
 		float depth = 0.0f;
@@ -290,7 +290,8 @@ Renderer::draw_mesh(const odin_mesh_t &mesh)
 	if (m_draw.variant.has_texture)
 		choose_texture(mesh);
 	m_draw.snap = false;
-	if (m_scale > 1 && m_upscale_mode != DisplayUpscaleMode::RAW) {
+	/* Not in a wide picture: the shaders snap to the screen of the hardware */
+	if (m_scale > 1 && m_wide == 0 && m_upscale_mode != DisplayUpscaleMode::RAW) {
 		const bool native = m_upscale_mode == DisplayUpscaleMode::NATIVE && m_card->draws_native();
 
 		if (flat_on_screen(*m_list, mesh, !native)) {

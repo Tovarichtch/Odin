@@ -312,6 +312,8 @@ bool Pmx1Ta::next_strip(uint32_t &low, uint32_t &high)
 				continue;
 			box[0] = std::max(left, tile(std::min({ x[t], x[t + 1], x[t + 2] }), TILE_W, 63));
 			box[1] = std::min(right, tile(std::max({ x[t], x[t + 1], x[t + 2] }), TILE_W, 63));
+			if (m_wide && box[0] > box[1] && left <= right)
+				box[0] = box[1] = box[1] < left ? left : right;
 			box[2] = std::max(top, tile(std::min({ y[t], y[t + 1], y[t + 2] }), TILE_H, 127));
 			box[3] = std::min(bottom, tile(std::max({ y[t], y[t + 1], y[t + 2] }), TILE_H, 127));
 			if (box[0] > box[1] || box[2] > box[3]) {

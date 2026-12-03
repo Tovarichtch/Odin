@@ -129,7 +129,10 @@ Display::set_bezel(const std::string &path)
 	SDL_DestroySurface(png);
 	if (!path.empty() && !rgba)
 		std::fprintf(stderr, "ERROR: bezel: '%s': %s\n", path.c_str(), SDL_GetError());
-	/* Its hole: as its .info says, else where it is not opaque */
+	/* Its hole: as its .info says, else where it is not opaque; the
+	 * sides of a wide picture kept */
+	const unsigned wide = m_hole.wide;
+
 	if (rgba) {
 		std::error_code error;
 		const std::string info = std::filesystem::path(path).replace_extension(".info").string();
@@ -138,6 +141,7 @@ Display::set_bezel(const std::string &path)
 	} else {
 		m_hole = {};
 	}
+	m_hole.wide = wide;
 	run([this, rgba] { make_bezel(rgba); });
 	SDL_DestroySurface(rgba);
 }
@@ -153,14 +157,14 @@ Display::make_bezel(SDL_Surface *rgba)
 void
 Display::draw_bezel(unsigned window_w, unsigned window_h)
 {
-	if (m_bezel.id && bezel_shown(window_w, window_h))
+	if (m_bezel.id && m_hole.wide == 0 && bezel_shown(window_w, window_h))
 		m_graphics->draw_bezel(m_bezel, window_w, window_h);
 }
 
 void
 Display::draw_blur(unsigned window_w, unsigned window_h)
 {
-	const PictureRect rect = picture_rect(window_w, window_h);
+	const PictureRect rect = picture_rect(window_w, window_h, m_hole);
 
 	if (m_sides != Sides::BLUR || !m_picture.id || (rect.w == window_w && rect.h == window_h))
 		return;

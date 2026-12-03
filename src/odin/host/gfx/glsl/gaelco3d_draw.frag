@@ -69,7 +69,7 @@ layout(location = 1) out uvec2 o_see;
 
 const float TOP = 215.0, LEFT = -288.0;
 const uint ADDRESS = 0x1FFFFFFu, U_FIELD = 0xFFFu, V_FIELD = 0x3FF000u, PAGE = 0x1C00000u;
-const uint SEE_THROUGH = 0x7Fu, NATIVE = 0x100u, SEEN = 0x100u;
+const uint SEE_THROUGH = 0x7Fu, NATIVE = 0x100u, SEEN = 0x100u, CLEAR = 0x200u, EMPTY = 0x200u;
 
 int
 saturated(float t)
@@ -104,6 +104,14 @@ main()
 
 	if (FIELDS != 0 && (int(floor(v_at.y)) & 1) != (FIELDS & 1))
 		discard;
+	/* HACK, a wide picture: its sides emptied, the farthest, shown black
+	 * (gaelco3d_video.cpp, take_scene) */
+	if ((v_word.y & CLEAR) != 0u) {
+		gl_FragDepth = 1.0;
+		o_word = uvec2(0u, EMPTY);
+		o_see = uvec2(0u);
+		return;
+	}
 
 	/* A board pixel takes the terms at its whole x and y; at a finer
 	 * resolution, each pixel takes them at its own position, shifted half a

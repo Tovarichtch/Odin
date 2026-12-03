@@ -108,6 +108,17 @@ apart by commas (see INPUTS below).
                                half a board pixel wider on every side,
                                as the board does at 1x (fewer seams, but
                                a thin rim may show). Default fine.
+ aspect        4:3, 16:9,      A hack for Air Trix, ATV Track, Brave
+               screen          Firefighters, Football Power, Gaelco
+                               Football, NASCAR, Planet Harriers,
+                               Radikal Bikers, Rolling Extreme,
+                               Smashing Drive, Speed Up, Star Wars
+                               Racer, Surf Planet and Virtual-On:
+                               16:9 opens the main view to the sides,
+                               nothing stretched, the 2D in the middle;
+                               screen: to the shape of your display. No
+                               bezel nor filter then. Default 4:3, the
+                               cabinet's.
  window        1 to 6, or      Window size: times 640 x 480, or a size.
                <w>x<h>         Default 1.
  fullscreen    on, off         Default off.

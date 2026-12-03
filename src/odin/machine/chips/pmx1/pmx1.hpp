@@ -49,6 +49,8 @@ public:
 	void draw(std::span<const uint32_t, 0x200> regs_3d);
 
 	static constexpr unsigned WIDTH = 640, HEIGHT = 480;
+	/* HACK, a wide picture: the screen `wide` pixels wider on each side */
+	void set_wide(unsigned wide) { m_wide = wide; }
 	/* Scenes draw at `fine` times screen resolution. Flat polygons: as
 	 * they are (0), corners snapped to pixels (1), or over the pixels
 	 * they cover (2). `card_sorts`: the host's GPU sorts translucent
@@ -97,7 +99,7 @@ private:
 	struct Point {
 		double x, y;
 	};
-	static Point overlap_of(const Triangle &l, const Triangle &r);
+	static Point overlap_of(const Triangle &l, const Triangle &r, unsigned wide);
 	void sort_translucent(size_t from);
 	void build_scene();
 	uint32_t image_of(uint32_t tsp, uint32_t tcw);
@@ -117,7 +119,7 @@ private:
 	std::function<bool(uint32_t, uint32_t, uint64_t)> m_kept;
 	std::function<uint64_t(uint32_t, uint32_t)> m_keep;
 	std::vector<Triangle> m_triangles;
-	unsigned m_fine = 1, m_flat_mode = 0;
+	unsigned m_fine = 1, m_flat_mode = 0, m_wide = 0;
 	bool m_card_sorts = false;
 	/* The texels a row of a stride texture takes, for this render */
 	uint32_t m_stride = WIDTH;

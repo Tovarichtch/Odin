@@ -187,7 +187,7 @@ GlDrawing::destroy_pictures(bool kept_too)
  * one. */
 void
 GlDrawing::copy_picture(GLuint from, unsigned from_w, unsigned from_h,
-                        GLuint to, unsigned to_w, unsigned to_h)
+                        GLuint to, unsigned to_w, unsigned to_h, GLint inset)
 {
 	glBindFramebuffer(GL_READ_FRAMEBUFFER, m_copy_fb[0]);
 	glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, from, 0);
@@ -197,7 +197,7 @@ GlDrawing::copy_picture(GLuint from, unsigned from_w, unsigned from_h,
 	/* The scissor would cut the copy. */
 	glDisable(GL_SCISSOR_TEST);
 	glBlitFramebuffer(0, 0, static_cast<GLint>(from_w), static_cast<GLint>(from_h),
-	                  0, 0, static_cast<GLint>(to_w), static_cast<GLint>(to_h),
+	                  inset, 0, static_cast<GLint>(to_w) - inset, static_cast<GLint>(to_h),
 	                  GL_COLOR_BUFFER_BIT, GL_NEAREST);
 
 	glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
@@ -207,9 +207,10 @@ GlDrawing::copy_picture(GLuint from, unsigned from_w, unsigned from_h,
 }
 
 void
-GlDrawing::set_scale(unsigned scale)
+GlDrawing::set_size(unsigned scale, unsigned wide)
 {
 	const unsigned old_w = width(), old_h = height();
+	const bool carried = wide == m_wide;
 	GLuint old[KEPT];
 
 	for (unsigned i = 0; i < KEPT; i++)
@@ -219,9 +220,10 @@ GlDrawing::set_scale(unsigned scale)
 	destroy_list_pictures();
 
 	m_scale = scale;
+	m_wide = wide;
 	build_pictures();
 	build_list_pictures();
-	for (unsigned i = 0; i < KEPT; i++)
+	for (unsigned i = 0; carried && i < KEPT; i++)
 		copy_picture(old[i], old_w, old_h, kept(i), width(), height());
 	glDeleteTextures(KEPT, old);
 }
@@ -291,6 +293,7 @@ GlDrawing::build_compose()
 	m_compose_locs.invert_f = gl::uniform(m_compose, "u_invert_f");
 	m_compose_locs.invert_b = gl::uniform(m_compose, "u_invert_b");
 	m_compose_locs.clear = gl::uniform(m_compose, "u_clear");
+	m_compose_locs.layer_x = gl::uniform(m_compose, "u_layer_x");
 }
 
 void
@@ -484,6 +487,8 @@ GlDrawing::compose(const Compose &c, unsigned shown, const bool layers[2])
 	glUniform1i(m_compose_locs.invert_f, c.invert_front ? 1 : 0);
 	glUniform1i(m_compose_locs.invert_b, c.invert_back ? 1 : 0);
 	glUniform4f(m_compose_locs.clear, c.clear[0], c.clear[1], c.clear[2], c.clear[3]);
+	glUniform2f(m_compose_locs.layer_x, static_cast<float>(m_wide * m_scale) / static_cast<float>(width()),
+	            static_cast<float>(width()) / static_cast<float>(SCREEN_WIDTH * m_scale));
 
 	glBindVertexArray(m_quad_vao);
 	glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
@@ -521,10 +526,13 @@ GlDrawing::show_picture(PictureRect rect, unsigned window_w, unsigned window_h)
 	}
 
 	/* A filter takes the picture at the size of the screen of the
-	 * hardware, a finer one brought down to it as below */
+	 * hardware (and its wide sides), a finer one brought down to it as
+	 * below */
 	if (m_filter) {
-		glBindFramebuffer(GL_FRAMEBUFFER, m_filter->frame(SCREEN_WIDTH, SCREEN_HEIGHT));
-		glViewport(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+		const GLsizei screen_w = static_cast<GLsizei>(width() / m_scale);
+
+		glBindFramebuffer(GL_FRAMEBUFFER, m_filter->frame(static_cast<unsigned>(screen_w), SCREEN_HEIGHT));
+		glViewport(0, 0, screen_w, SCREEN_HEIGHT);
 		glUseProgram(m_presenter);
 		glUniform4f(m_presenter_rect, 0.0f, 0.0f, static_cast<float>(m_scale), static_cast<float>(m_scale));
 		glActiveTexture(GL_TEXTURE0);
@@ -624,7 +632,7 @@ GlDrawing::read_kept(std::span<uint8_t> pictures)
 		glBindTexture(GL_TEXTURE_2D, kept(i));
 		glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, whole.data());
 #endif
-		screen_of(whole.data(), m_scale, &pictures[i * size]);
+		screen_of(whole.data(), m_scale, m_wide, &pictures[i * size]);
 	}
 	glBindTexture(GL_TEXTURE_2D, 0);
 	gl::check("saving the pictures");
@@ -640,7 +648,8 @@ GlDrawing::write_kept(std::span<const uint8_t> pictures)
 		glBindTexture(GL_TEXTURE_2D, m_state_picture);
 		glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT,
 		                GL_RGBA, GL_UNSIGNED_BYTE, &pictures[i * size]);
-		copy_picture(m_state_picture, SCREEN_WIDTH, SCREEN_HEIGHT, kept(i), width(), height());
+		copy_picture(m_state_picture, SCREEN_WIDTH, SCREEN_HEIGHT, kept(i), width(), height(),
+		             static_cast<GLint>(m_wide * m_scale));
 	}
 	glBindTexture(GL_TEXTURE_2D, 0);
 	gl::check("loading the pictures");

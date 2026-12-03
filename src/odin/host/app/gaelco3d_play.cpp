@@ -321,7 +321,9 @@ Gaelco3dGame::run_frame()
 	 * on a card whose textures cannot hold the texture ROMs, the board
 	 * draws its own picture, as at 1x, and the user is told once */
 	const bool fits = m_texture_rows <= m_display.largest_texture();
-	const bool fine = m_display.scale() > 1 && fits;
+	/* A wide picture (HACK) is the card's, at 1x too */
+	const unsigned wide = fits ? m_display.picture_hole().wide : 0;
+	const bool fine = (m_display.scale() > 1 || wide) && fits;
 
 	if (m_display.scale() > 1 && !fits && !m_too_large) {
 		std::fprintf(stderr, "renderer: the graphics card's textures are too small for the Gaelco 3D's "
@@ -331,6 +333,7 @@ Gaelco3dGame::run_frame()
 
 	m_board->set_one_picture(!m_display.board_fields());
 	m_board->set_gpu(fine, m_display.upscale_mode() == DisplayUpscaleMode::NATIVE, m_display.wide_edges());
+	m_board->set_wide(wide);
 	m_board->run_frame();
 	m_ranges.follow(*m_board);
 	shake_pad();
@@ -391,7 +394,13 @@ play_gaelco3d(const Options &options, const Game &game, const GameList &games, S
 			std::fprintf(stderr, "link: %s keeps no settings yet: it gets its cabinet number at its next start\n",
 			             game.name.c_str());
 	}
-	return play.run(running, running.ranges());
+	/* HACK: its main view may widen past 4:3 */
+	display.set_widens(game.widescreen ? Gaelco3dVideo::WIDTH : 0);
+
+	const Ended ended = play.run(running, running.ranges());
+
+	display.set_widens(0);
+	return ended;
 }
 
 } /* namespace odin */

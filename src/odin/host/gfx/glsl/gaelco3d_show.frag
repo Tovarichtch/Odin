@@ -62,7 +62,7 @@ uniform uint u_texture_end;
 
 layout(location = 0) out vec4 o_color;
 
-const uint U_FIELD = 0xFFFu, V_FIELD = 0x3FF000u, SEEN = 0x100u;
+const uint U_FIELD = 0xFFFu, V_FIELD = 0x3FF000u, SEEN = 0x100u, EMPTY = 0x200u;
 
 uint
 texel_at(uint a)
@@ -101,10 +101,14 @@ void
 main()
 {
 	ivec2 at = ivec2(gl_FragCoord.xy);
-	uvec3 c = colour(texelFetch(u_word, at, 0).xy);
+	uvec2 word = texelFetch(u_word, at, 0).xy;
+	uvec3 c = colour(word);
 	uvec2 see = texelFetch(u_see, at, 0).xy;
 
 	if ((see.y & SEEN) != 0u)
 		c = (c + colour(see)) >> 1u;
+	/* HACK, a wide picture: its sides cleared (gaelco3d_draw.frag) */
+	if ((word.y & EMPTY) != 0u)
+		c = uvec3(0u);
 	o_color = vec4(vec3(c) / 255.0, 1.0);
 }

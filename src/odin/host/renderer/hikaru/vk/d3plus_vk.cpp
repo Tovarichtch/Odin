@@ -39,6 +39,7 @@ namespace {
 
 struct DrawPush {
 	float step[2];
+	float half_w[2];
 };
 
 constexpr unsigned PALETTE_ROWS = 128, TABLE_W = 256, TABLE_H = 2048;
@@ -77,7 +78,7 @@ struct VkDrawing::D3plus {
 		card.check(fn.vkCreateDescriptorSetLayout(card.device(), &set, nullptr, &set_layout),
 		           "the pictures of Rolling Extreme");
 
-		const VkPushConstantRange range{ VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(DrawPush) };
+		const VkPushConstantRange range{ VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(DrawPush) };
 		const VkPipelineLayoutCreateInfo info{ VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, nullptr, 0, 1,
 			                               &set_layout, 1, &range };
 
@@ -329,14 +330,18 @@ VkDrawing::draw_d3plus(const D3plusScene &scene)
 		writes[i] = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, set, i, 0, 1,
 			      VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, &images[i], nullptr, nullptr };
 
-	const DrawPush push{ { 512.0f / static_cast<float>(width()), 384.0f / static_cast<float>(height()) } };
+	/* The board's 512 is 640 here; a wide picture is wider (HACK) */
+	const float half = static_cast<float>(width() / m_scale * 2 / 5);
+	const DrawPush push{ { 2.0f * half / static_cast<float>(width()), 384.0f / static_cast<float>(height()) },
+		             { half + 0.5f, 1.0f / half } };
 
 	m_fn.vkUpdateDescriptorSets(m_card.device(), 3, writes, 0, nullptr);
 	m_fn.vkCmdSetViewport(cb, 0, 1, &viewport);
 	m_fn.vkCmdSetScissor(cb, 0, 1, &area);
 	m_fn.vkCmdBindVertexBuffers(cb, 0, 1, &vertices.buffer, &vertices.offset);
 	m_fn.vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, d.layout, 0, 1, &set, 0, nullptr);
-	m_fn.vkCmdPushConstants(cb, d.layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
+	m_fn.vkCmdPushConstants(cb, d.layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push),
+	                        &push);
 
 	VkPipeline bound = VK_NULL_HANDLE;
 

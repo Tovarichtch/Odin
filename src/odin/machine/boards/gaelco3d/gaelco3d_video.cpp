@@ -323,7 +323,7 @@ Gaelco3dVideo::polygon(Band &band)
 		const int y = TOP - row;
 		int start, stop;
 
-		if (span(edges.data(), count, y, bottom, start, stop))
+		if (span(edges.data(), count, y, bottom, 0, start, stop))
 			line(plane, static_cast<unsigned>(row), y, start, stop);
 	}
 }
@@ -332,7 +332,7 @@ Gaelco3dVideo::polygon(Band &band)
  * down to the line above its bottom corner, where the next edge takes over;
  * the polygon's bottom line comes from the edges that end on it */
 bool
-Gaelco3dVideo::span(const Edge *edges, unsigned count, int y, int bottom, int &start, int &stop)
+Gaelco3dVideo::span(const Edge *edges, unsigned count, int y, int bottom, int sides, int &start, int &stop)
 {
 	int64_t left = 0, right = 0;
 	bool crossed = false;
@@ -348,8 +348,8 @@ Gaelco3dVideo::span(const Edge *edges, unsigned count, int y, int bottom, int &s
 			crossed = true;
 		}
 	}
-	start = std::clamp(pixel(left), 0, static_cast<int>(WIDTH));
-	stop = std::clamp(pixel(right) + 1, 0, static_cast<int>(WIDTH));
+	start = std::clamp(pixel(left), -sides, static_cast<int>(WIDTH) + sides);
+	stop = std::clamp(pixel(right) + 1, -sides, static_cast<int>(WIDTH) + sides);
 	return crossed && start < stop;
 }
 
@@ -408,7 +408,7 @@ Gaelco3dVideo::outline(const Plane &p, const Edge *edges, unsigned count, int to
 		for (int row = from; row < end; row++) {
 			int start, stop;
 
-			if (!span(edges, count, TOP - row, bottom, start, stop)) {
+			if (!span(edges, count, TOP - row, bottom, m_sides, start, stop)) {
 				flush(row);
 				continue;
 			}
@@ -514,6 +514,8 @@ Gaelco3dVideo::outline(const Plane &p, const Edge *edges, unsigned count, int to
 
 	if (!added)
 		return;
+	if (m_sides && !m_sky_drawn)
+		m_sky_drawn = std::binary_search(m_sky.begin(), m_sky.end(), p.texture);
 
 	const bool see_through = p.bank == SEE_THROUGH, always = p.k0 < 0.0f;
 
@@ -567,6 +569,24 @@ Gaelco3dVideo::take_scene()
 	m_scene.runs.reserve(scene.runs.size());
 	scene.roms = m_roms;
 	scene.both_fields = !m_one_picture;
+	if (m_sides && !scene.runs.empty() && !m_sky_drawn) {
+		/* HACK, a wide picture: its sides cleared on the field's lines
+		 * before its polygons, unless it draws the sky (set_sky), which
+		 * covers them, or nothing */
+		static constexpr unsigned CORNERS[6][2] = { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 0 }, { 1, 1 }, { 0, 1 } };
+		const uint32_t first = static_cast<uint32_t>(scene.vertices.size());
+		Gaelco3dVertex corner{};
+
+		corner.bank = Gaelco3dVertex::CLEAR;
+		for (const float left : { -1.0f, 1.0f })
+			for (const auto &c : CORNERS) {
+				corner.x = static_cast<float>(WIDTH) * (left + static_cast<float>(c[0]));
+				corner.y = static_cast<float>(HEIGHT * c[1]);
+				scene.vertices.push_back(corner);
+			}
+		scene.runs.insert(scene.runs.begin(), { first, 12, false, true });
+	}
+	m_sky_drawn = false;
 	if (m_gpu_palette_changed) {
 		scene.palette = m_words_of_palette;
 		m_gpu_palette_changed = false;

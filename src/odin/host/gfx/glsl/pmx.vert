@@ -36,11 +36,15 @@ layout(push_constant) uniform Draw {
 	float lod_bias;
 	int flags;
 	float scale;
+	layout(offset = 36) float shrink;
 } draw;
 #define MOST_W draw.most_w
+#define SHRINK draw.shrink
 #else
 uniform float u_most_w;
+uniform float u_shrink;
 #define MOST_W u_most_w
+#define SHRINK u_shrink
 #endif
 
 #ifdef GL_ES
@@ -72,6 +76,9 @@ main()
 #else
 	gl_Position = vec4(x * w, y * w, (2.0 * depth - 1.0) * w, w);
 #endif
+	/* A wide picture (HACK): the screen a narrower part of it, about its
+	 * middle (1 otherwise) */
+	gl_Position.x *= SHRINK;
 	v_uv = a_uv;
 	/* Bytes B, G, R, A */
 	v_color = a_color.bgra;

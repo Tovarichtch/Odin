@@ -150,6 +150,22 @@ public:
 	 * wider on every side, not their own outline */
 	bool wide_edges() const { return m_wide_edges; }
 	void set_wide_edges(bool on) { m_wide_edges = on; }
+	/* HACK: the shape of a widening game's picture, and its board's screen
+	 * width (0: it does not widen); its sides follow (board_wide,
+	 * PictureHole::wide) */
+	void set_aspect(DisplayAspect aspect)
+	{
+		finish();
+		m_aspect = aspect;
+		place_wide();
+	}
+	void set_widens(unsigned board_w)
+	{
+		finish();
+		m_board_w = board_w;
+		place_wide();
+	}
+	unsigned board_wide() const { return m_board_w ? m_hole.wide * m_board_w / 640 : 0; }
 	void detach();
 
 	/* A frame of the board: begin_frame before the board runs it,
@@ -281,6 +297,7 @@ private:
 	/* On the drawing thread: the bezel made an image of the card (none:
 	 * forgotten), then laid over the window */
 	void set_bezel(const std::string &path);
+	void place_wide();
 	void make_bezel(SDL_Surface *rgba);
 	void draw_bezel(unsigned window_w, unsigned window_h);
 	void draw_blur(unsigned window_w, unsigned window_h);
@@ -336,6 +353,8 @@ private:
 	unsigned m_scale, m_anisotropy;
 	DisplayUpscaleMode m_upscale_mode;
 	bool m_board_fields, m_wide_edges;
+	DisplayAspect m_aspect;
+	unsigned m_board_w = 0;
 	std::string m_filter;	/* the path of its preset */
 	bool m_logged;
 	HostPicture m_picture;
@@ -347,7 +366,7 @@ private:
 	Gaelco3dScene m_own_gaelco3d;
 	bool m_own_is_gaelco3d = false;
 	std::shared_ptr<const D3plusScene> m_own_d3plus;
-	unsigned m_own_built = 1;
+	unsigned m_own_built = 1, m_own_wide = 0;
 	bool m_own_fresh = false;
 	bool m_own_blank = false;
 	bool m_own_native = false, m_own_sorts = false;

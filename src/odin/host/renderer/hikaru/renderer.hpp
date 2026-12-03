@@ -132,8 +132,9 @@ public:
 	void draw_loading(std::string_view title, unsigned done, unsigned total, unsigned window_w, unsigned window_h);
 
 	/* Draws the 3D `scale` times finer than the screen of the hardware,
-	 * 1 at first. The pictures kept are carried over, pixel for pixel. */
-	void set_scale(unsigned scale);
+	 * 1 at first. The pictures kept are carried over, pixel for pixel. A
+	 * wide picture (PictureHole::wide, take_frame) widens them. */
+	void set_scale(unsigned scale) { resize(scale, m_wide); }
 	/* Anisotropic filtering of the textures, 1 for none as on the board */
 	void set_anisotropy(unsigned level) { m_textures.set_anisotropy(level); }
 	/* How the meshes flat to the screen are drawn at a scale above 1:
@@ -255,6 +256,7 @@ private:
 	/* Says what went wrong on stderr and aborts. */
 	[[noreturn]] static void fatal(const char *what);
 	void forget_held();
+	void resize(unsigned scale, unsigned wide);
 	void show();
 	void draw_list();
 	void check_last_list();
@@ -262,7 +264,7 @@ private:
 	void draw_again(const Last &last);
 	void compose();
 	/* The size of the buffers the lists are drawn in */
-	unsigned width() const { return WIDTH * m_scale; }
+	unsigned width() const { return (WIDTH + 2 * m_wide) * m_scale; }
 	unsigned height() const { return HEIGHT * m_scale; }
 
 	/* renderer_scene.cpp */
@@ -335,6 +337,8 @@ private:
 	/* How many times finer than the screen of the hardware the buffers
 	 * are */
 	unsigned m_scale;
+	/* How many pixels of the screen wider they are on each side */
+	unsigned m_wide = 0;
 	DisplayUpscaleMode m_upscale_mode;
 	/* The pictures of the last three lists, in the pipe of m_card: see
 	 * show */

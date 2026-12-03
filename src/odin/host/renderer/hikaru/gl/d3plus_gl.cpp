@@ -36,7 +36,7 @@ namespace odin {
 
 struct GlDrawing::D3plus {
 	GLuint program = 0;
-	GLint step = -1;
+	GLint step = -1, half = -1;
 	GLuint vao = 0, vbo = 0;
 	/* The texture ROMs (kept while loaded), the table, the palettes of the
 	 * pieces, and what each was made from */
@@ -99,6 +99,7 @@ GlDrawing::draw_d3plus(const D3plusScene &scene)
 		 * Gaelco 3D's (gaelco3d_gl.cpp) */
 		d.program = gl::compile_program(odin_glsl_d3plus_draw_vert, odin_glsl_d3plus_draw_frag);
 		d.step = gl::uniform(d.program, "u_step");
+		d.half = gl::uniform(d.program, "u_half");
 		glUseProgram(d.program);
 		glUniform1i(gl::uniform(d.program, "u_sheet"), 0);
 		glUniform1i(gl::uniform(d.program, "u_table"), 1);
@@ -197,7 +198,11 @@ GlDrawing::draw_d3plus(const D3plusScene &scene)
 	glBlendEquation(GL_FUNC_ADD);
 	glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
 	glUseProgram(d.program);
-	glUniform2f(d.step, 512.0f / static_cast<float>(w), 384.0f / static_cast<float>(h));
+	/* The board's 512 is 640 here; a wide picture is wider (HACK) */
+	const float half = static_cast<float>(static_cast<unsigned>(w) / m_scale * 2 / 5);
+
+	glUniform2f(d.step, 2.0f * half / static_cast<float>(w), 384.0f / static_cast<float>(h));
+	glUniform2f(d.half, half + 0.5f, 1.0f / half);
 
 	const GLuint units[] = { d.sheet, d.table, d.palettes };
 

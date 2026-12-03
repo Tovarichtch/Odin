@@ -42,13 +42,14 @@ struct GlDrawing::Pmx {
 	 * the lists of their pixels */
 	struct Program {
 		GLuint id = 0;
-		GLint most_w = 0, lod_bias = 0, flags = 0, scale = -1, order = -1, mode = -1;
+		GLint most_w = 0, lod_bias = 0, flags = 0, scale = -1, order = -1, mode = -1, shrink = -1;
 		GLint fog_density = 0, fog_color = 0, fog_vertex_color = 0;
 
 		void take(GLuint program, bool native, bool list)
 		{
 			id = program;
 			most_w = gl::uniform(id, "u_most_w");
+			shrink = gl::uniform(id, "u_shrink");
 			lod_bias = gl::uniform(id, "u_lod_bias");
 			flags = gl::uniform(id, "u_flags");
 			fog_density = gl::uniform(id, "u_fog_density");
@@ -469,6 +470,7 @@ GlDrawing::draw_pmx(const PmxScene &scene, unsigned anisotropy)
 			program = wanted;
 			glUseProgram(program->id);
 			glUniform1f(program->most_w, scene.most_w);
+			glUniform1f(program->shrink, 640.0f / static_cast<float>(640 + 2 * m_wide));
 			glUniform1f(program->scale, static_cast<float>(m_scale));
 			glUniform1f(program->fog_density, scene.fog_density);
 			glUniform3fv(program->fog_color, 1, rgb(scene.fog_color).data());
