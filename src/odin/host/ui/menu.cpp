@@ -54,7 +54,7 @@ PICTURE(filter_1) PICTURE(filter_2) PICTURE(filter_4) PICTURE(filter_8) PICTURE(
 PICTURE(whole) PICTURE(torn) PICTURE(mode_cabinet) PICTURE(mode_raw) PICTURE(mode_snap) PICTURE(mode_native)
 PICTURE(crt_none) PICTURE(crt_sega_monitor_29) PICTURE(crt_sega_projector_50) PICTURE(crt_gaelco_monitor_28)
 PICTURE(crt_gaelco_monitor_34) PICTURE(fields_board) PICTURE(fields_one)
-PICTURE(edges_board) PICTURE(edges_fine) PICTURE(edges_wide)
+PICTURE(edges_board) PICTURE(edges_fine) PICTURE(edges_wide) PICTURE(wide_cabinet) PICTURE(wide_16_9)
 #undef PICTURE
 /* The font of the menu (menu_fonts.S) */
 extern "C" const unsigned char odin_font_cozette[], odin_font_cozette_end[];
@@ -85,6 +85,7 @@ const std::pair<const unsigned char *, const unsigned char *> PICTURE_FILES[] = 
 	{ odin_picture_fields_board, odin_picture_fields_board_end }, { odin_picture_fields_one, odin_picture_fields_one_end },
 	{ odin_picture_edges_board, odin_picture_edges_board_end }, { odin_picture_edges_fine, odin_picture_edges_fine_end },
 	{ odin_picture_edges_wide, odin_picture_edges_wide_end },
+	{ odin_picture_wide_cabinet, odin_picture_wide_cabinet_end }, { odin_picture_wide_16_9, odin_picture_wide_16_9_end },
 };
 
 /* The hints of the mouse Dear ImGui sets for itself (imgui_impl_sdl3.cpp):
@@ -738,10 +739,13 @@ Menu::page_display(MenuKit &kit, MenuState &state) const
 	             "Brave Firefighters (its nozzle aims in the middle), Football Power, Gaelco Football, NASCAR, "
 	             "Planet Harriers, Radikal Bikers, Rolling Extreme, Smashing Drive, Speed Up, Star Wars Racer, "
 	             "Surf Planet, Virtual-On.");
-	int aspect = static_cast<int>(state.aspect);
-	if (kit.choice("Widescreen (hack)", !state.library && !state.widens ? "no effect on this game" : nullptr,
-	               ASPECTS_SHOWN, aspect))
-		state.aspect = static_cast<unsigned>(aspect);
+	watch(PREVIEW_WIDE, [&] {
+		int aspect = static_cast<int>(state.aspect);
+
+		if (kit.choice("Widescreen (hack)", !state.library && !state.widens ? "no effect on this game" : nullptr,
+		               ASPECTS_SHOWN, aspect))
+			state.aspect = static_cast<unsigned>(aspect);
+	});
 	kit.end_group();
 
 	kit.begin_group("SCREEN");
@@ -920,44 +924,48 @@ Menu::preview(const MenuKit &kit, const MenuState &state, int which, ImVec2 a, I
 	};
 	/* The cabinet's against the user's choice (none: the choice is the
 	 * cabinet's), side by side or one above the other, as they are the
-	 * biggest; what they are under them, where they come from at the foot */
+	 * biggest; what they are under them, where they come from at the foot.
+	 * The cabinet's is 4:3, the choice `shape` wide for 1 high. */
 	const auto pair = [&](const char *title, int cabinet, int chosen, const char *cabinet_name, const std::string &chosen_name,
-	                      const char *source, const char *pick = "pick 2× or more to see the difference") {
+	                      const char *source, const char *pick = "pick 2× or more to see the difference",
+	                      float shape = 4.0f / 3.0f) {
 		const float apart = kit.px(12.0f), under = caps + kit.px(16.0f);
 		const float source_h = MenuKit::wrapped_h(source, note, width);
 		const float room = hi.y - lo.y - caps - kit.px(10.0f) - source_h - kit.px(12.0f);
-		const float beside = std::min((width - apart) / 2.0f * 0.75f, room - under);
-		const float stacked = std::min(width * 0.75f, (room - 2.0f * under - apart) / 2.0f);
+		const float beside = std::min((width - apart) / (4.0f / 3.0f + shape), room - under);
+		const float stacked = std::min(width / std::max(4.0f / 3.0f, shape), (room - 2.0f * under - apart) / 2.0f);
 		const bool above = stacked > beside;
-		const float h = std::max(above ? stacked : beside, 0.0f), w = h / 0.75f;
+		const float h = std::max(above ? stacked : beside, 0.0f), w = h / 0.75f, wc = h * shape;
 		const float block = caps + kit.px(10.0f) + (above ? 2.0f * (h + under) + apart : h + under);
 		float y = lo.y + std::max(0.0f, (hi.y - lo.y - source_h - kit.px(12.0f) - block) / 2.0f);
 		const std::string chosen_caption = "YOUR CHOICE: " + chosen_name;
 		/* One picture, framed, and its name under it */
-		const auto one = [&](int which_picture, ImVec2 at, const char *name) {
-			const ImVec2 to = { at.x + w, at.y + h };
+		const auto one = [&](int which_picture, ImVec2 at, float pw, const char *name) {
+			const ImVec2 to = { at.x + pw, at.y + h };
 
 			if (which_picture >= 0) {
 				picture(list, which_picture, at, to, shown);
 				list->AddRect(at, to, faded(palette.line), 0.0f, ImDrawFlags_None, kit.stroke());
 			} else {
-				const ImVec2 text = ImGui::GetFont()->CalcTextSizeA(note, FLT_MAX, w - kit.px(16.0f), pick);
+				const ImVec2 text = ImGui::GetFont()->CalcTextSizeA(note, FLT_MAX, pw - kit.px(16.0f), pick);
 
 				kit.dashed_frame(list, at, to, faded(palette.outline));
 				list->AddText(ImGui::GetFont(), note, { at.x + kit.px(8.0f), at.y + (h - text.y) / 2.0f },
-				              faded(palette.faint), pick, nullptr, w - kit.px(16.0f));
+				              faded(palette.faint), pick, nullptr, pw - kit.px(16.0f));
 			}
-			caps_centred(at.x + w / 2.0f, to.y + kit.px(8.0f), name);
+			caps_centred(at.x + pw / 2.0f, to.y + kit.px(8.0f), name);
 		};
 
 		caps_centred(mid, y, title);
 		y += caps + kit.px(10.0f);
 		if (above) {
-			one(cabinet, { mid - w / 2.0f, y }, cabinet_name);
-			one(chosen, { mid - w / 2.0f, y + h + under + apart }, chosen_caption.c_str());
+			one(cabinet, { mid - w / 2.0f, y }, w, cabinet_name);
+			one(chosen, { mid - wc / 2.0f, y + h + under + apart }, wc, chosen_caption.c_str());
 		} else {
-			one(cabinet, { mid - apart / 2.0f - w, y }, cabinet_name);
-			one(chosen, { mid + apart / 2.0f, y }, chosen_caption.c_str());
+			const float x = mid - (w + apart + wc) / 2.0f;
+
+			one(cabinet, { x, y }, w, cabinet_name);
+			one(chosen, { x + w + apart, y }, wc, chosen_caption.c_str());
 		}
 		list->AddText(ImGui::GetFont(), note, { lo.x, hi.y - source_h }, faded(palette.faint), source, nullptr, width);
 	};
@@ -1029,6 +1037,16 @@ Menu::preview(const MenuKit &kit, const MenuState &state, int which, ImVec2 a, I
 		     state.gaelco3d_wide_edges ? "WIDE" : "FINE",
 		     "Captured in Odin: Radikal Bikers, the seam between two pieces of the road, at 1× and at 4×.");
 		break;
+	case PREVIEW_WIDE: {
+		static constexpr const char *NAMES[] = { "4:3", "16:9", "SCREEN" };
+		const unsigned aspect = std::min(state.aspect, 2u);
+
+		pair("WIDESCREEN (HACK)", WIDESCREEN, aspect ? WIDESCREEN + 1 : -1, "4:3 · THE CABINET", NAMES[aspect],
+		     "Captured in Odin: NASCAR at Talladega, the same frame; the 2D stays in the middle. Screen opens it "
+		     "to the shape of your display.",
+		     "pick 16:9 or Screen to see the difference", 16.0f / 9.0f);
+		break;
+	}
 	case PREVIEW_VSYNC: {
 		static constexpr const char *NAMES[] = { "OFF", "ON", "ADAPTIVE" };
 

@@ -62,5 +62,7 @@ PICTURE(fields_one, "pictures/fields-one.png")
 PICTURE(edges_board, "pictures/edges-board.png")
 PICTURE(edges_fine, "pictures/edges-fine.png")
 PICTURE(edges_wide, "pictures/edges-wide.png")
+PICTURE(wide_cabinet, "pictures/wide-cabinet.png")
+PICTURE(wide_16_9, "pictures/wide-16-9.png")
 
 	STACK_NOTE

@@ -755,15 +755,16 @@ private:
 	 * of Odin, the same place at each scale and at each filter, a frame
 	 * whole and torn, the timer of VON4 at 1× and in each upscaling mode
 	 * at 4×, a close-up of each CRT screen (in the order of PRESETS), a
-	 * Gaelco 3D player running with both fields and as one picture, and a
-	 * Gaelco 3D seam at 1× and with each edge rule at 4× */
+	 * Gaelco 3D player running with both fields and as one picture, a
+	 * Gaelco 3D seam at 1× and with each edge rule at 4×, and a frame of
+	 * NASCAR in 4:3 and in 16:9 */
 	enum Picture { UPSCALE = 0, FILTER = UPSCALE + 6, SCREEN = FILTER + 5, WHOLE, TORN, MODE, CRT = MODE + 4,
-	               FIELDS = CRT + 5, EDGES = FIELDS + 2, PICTURES = EDGES + 3 };
+	               FIELDS = CRT + 5, EDGES = FIELDS + 2, WIDESCREEN = EDGES + 3, PICTURES = WIDESCREEN + 2 };
 	/* What the left of the page Display shows: what the row pointed at
 	 * or in the frame does */
 	enum Preview {
 		PREVIEW_CARD, PREVIEW_UPSCALE, PREVIEW_MODE, PREVIEW_FILTER, PREVIEW_SCREEN, PREVIEW_VSYNC, PREVIEW_CRT,
-		PREVIEW_FIELDS, PREVIEW_EDGES
+		PREVIEW_FIELDS, PREVIEW_EDGES, PREVIEW_WIDE
 	};
 
 	void follow_scale();
