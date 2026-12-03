@@ -1,7 +1,7 @@
 name: Build
 
-# A push to Odin updates the dev pre-release; only a tag v* publishes a
-# release, with the artwork pack.
+# A push to Odin updates the dev pre-release; only a tag v* makes a release,
+# with the artwork pack: a draft, published by hand once checked.
 on:
   push:
     branches: [ Odin ]
@@ -250,7 +250,7 @@ jobs:
           retention-days: 7
 
   release:
-    name: Publish release
+    name: Draft release
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [ linux, macos, windows, android ]
     runs-on: ubuntu-latest
@@ -277,6 +277,7 @@ jobs:
 
       - uses: softprops/action-gh-release@v2
         with:
+          draft: true
           generate_release_notes: true
           files: artifacts/*
 
