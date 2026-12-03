@@ -308,6 +308,7 @@ library(const Options &command, const GameList &games, Settings &settings, const
 			menus.keep("library", "owned_only", line(filter.owned_only, "on"));
 			menus.keep("library", "variants", line(!filter.variants, "off"));
 			menus.keep("library", "systems", line(!filter.systems.empty(), filter.systems_line().c_str()));
+			menus.keep("library", "size", line(filter.size != 0, LIBRARY_SIZES[filter.size]));
 			scan_library(state, games, options, chosen());
 			library_pictures(display, state, options.artwork);
 		}
