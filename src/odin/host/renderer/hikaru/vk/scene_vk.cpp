@@ -34,6 +34,7 @@
 #include "odin/common/bytes.hpp"
 #include "odin/common/repeats.hpp"
 #include "odin/host/gfx/spirv.hpp"
+#include "odin/host/gfx/vk_diag.hpp"
 #include "odin/host/app/user_files.hpp"
 
 #include <array>
@@ -331,7 +332,7 @@ VkDrawing::read_cache(const std::string &path)
 {
 	const std::optional<std::vector<uint8_t>> file = read_file(path);
 
-	if (!file || !cache_fits(*file, m_card.properties()))
+	if (vk::diag::no_cache() || !file || !cache_fits(*file, m_card.properties()))
 		return;
 	const VkPipelineCacheCreateInfo info{ VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO, nullptr, 0, file->size(),
 	                                      file->data() };

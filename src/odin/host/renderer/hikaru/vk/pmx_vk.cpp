@@ -33,6 +33,7 @@
 #include <vector>
 
 #include "odin/host/gfx/spirv.hpp"
+#include "odin/host/gfx/vk_diag.hpp"
 #include "odin/host/renderer/hikaru/vk/drawing_vk.hpp"
 
 /* Draws Neon 250 scenes to a target, then to the frame's picture */
@@ -616,6 +617,8 @@ VkDrawing::draw_pmx(const PmxScene &scene, unsigned anisotropy)
 			pmx.nodes = m_card.make_card_buffer(wanted * PMX_NODE_SIZE, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
 			pmx.room = wanted;
 		}
+		vk::diag::note("PowerVR fragments", counted);
+		vk::diag::note("PowerVR room", pmx.room);
 
 		const VkClearColorValue zero{};
 		const VkImageSubresourceRange all{ VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };

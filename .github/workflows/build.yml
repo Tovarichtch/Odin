@@ -199,6 +199,14 @@ jobs:
       - name: Build
         run: cmake --build build
 
+      # The diagnosis build: odin.exe with its symbols, for the addresses of
+      # its report
+      - uses: actions/upload-artifact@v4
+        with:
+          name: odin-windows-unstripped
+          path: build/bin/odin.exe
+          retention-days: 30
+
       - name: Build zip
         run: |
           dir="odin-${VERSION}-windows-x86_64"

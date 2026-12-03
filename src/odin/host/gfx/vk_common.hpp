@@ -76,6 +76,7 @@ namespace odin::vk {
 	F(vkCreateImageView) F(vkDestroyImageView) F(vkCreateBuffer) F(vkDestroyBuffer) \
 	F(vkGetBufferMemoryRequirements) F(vkBindBufferMemory) F(vkCreateSwapchainKHR) F(vkDestroySwapchainKHR) \
 	F(vkGetSwapchainImagesKHR) F(vkAcquireNextImageKHR) F(vkQueuePresentKHR) F(vkCmdClearColorImage) \
+	F(vkCmdClearDepthStencilImage) \
 	F(vkCmdClearAttachments) F(vkCmdCopyImage) F(vkCreateShaderModule) F(vkDestroyShaderModule) \
 	F(vkCreatePipelineLayout) F(vkDestroyPipelineLayout) F(vkCreateGraphicsPipelines) F(vkDestroyPipeline) \
 	F(vkCreateDescriptorSetLayout) F(vkDestroyDescriptorSetLayout) F(vkCreateDescriptorPool) \

@@ -229,7 +229,7 @@ set(ODIN_SOURCES
 	host/app/library.cpp host/video/display.cpp
 	host/video/display_bezel.cpp host/video/display_window.cpp
 	host/gfx/host_graphics_gl.cpp host/gfx/host_graphics_vk.cpp
-	host/gfx/vk_common.cpp host/renderer/hikaru/vk/drawing_vk.cpp
+	host/gfx/vk_common.cpp host/gfx/vk_diag.cpp host/renderer/hikaru/vk/drawing_vk.cpp
 	host/renderer/hikaru/vk/pictures_vk.cpp
 	host/renderer/hikaru/vk/pmx_vk.cpp
 	host/renderer/hikaru/vk/gaelco3d_vk.cpp

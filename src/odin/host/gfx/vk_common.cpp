@@ -34,6 +34,7 @@
 #include <SDL3/SDL_vulkan.h>
 
 #include "odin/common/env.hpp"
+#include "odin/host/gfx/vk_diag.hpp"
 
 namespace odin::vk {
 
@@ -133,6 +134,7 @@ result_name(VkResult result)
 std::unique_ptr<Context>
 Context::make(SDL_Window *window, const std::string &gpu, std::string &why)
 {
+	diag::begin();
 	std::unique_ptr<Context> card(new Context());
 
 	card->m_validation = env_flag("ODIN_VK_VALIDATION");
@@ -207,6 +209,7 @@ Context::~Context()
 		destroy_image(m_window);
 		for (const Block &block : m_blocks)
 			m_fn.vkFreeMemory(m_device, block.memory, nullptr);
+		diag::stop();
 		m_fn.vkDestroyDevice(m_device, nullptr);
 	}
 	if (m_surface)
@@ -280,6 +283,7 @@ Context::make_instance(std::string &why)
 #undef ODIN_VK_LOAD
 
 	listen_to_validation();
+	diag::instance(m_fn, m_instance, loader);
 	return true;
 }
 
@@ -471,6 +475,7 @@ Context::list_extensions(const std::vector<VkExtensionProperties> &extensions, u
 		m_extensions.push_back(VK_EXT_HOST_QUERY_RESET_EXTENSION_NAME);
 	if (!core13 && m_creation_feedback)
 		m_extensions.push_back(VK_EXT_PIPELINE_CREATION_FEEDBACK_EXTENSION_NAME);
+	diag::extensions(extensions, m_extensions);
 }
 
 /* The format of the depth, which is also copied for the translucent
@@ -531,6 +536,10 @@ Context::make_device(std::string &why)
 		wanted.all.pNext = &subset;
 	}
 
+	void *next = wanted.all.pNext;
+	diag::features(m_fn, m_gpu, next);
+	wanted.all.pNext = next;
+
 	const VkDeviceCreateInfo info{ VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, &wanted.all, 0, 1, &queue, 0, nullptr,
 	                               static_cast<uint32_t>(m_extensions.size()), m_extensions.data(), nullptr };
 	if (const VkResult result = m_fn.vkCreateDevice(m_gpu, &info, nullptr, &m_device); result != VK_SUCCESS) {
@@ -546,6 +555,7 @@ Context::make_device(std::string &why)
 #undef ODIN_VK_LOAD
 #undef ODIN_VK_LOAD2
 	m_fn.vkGetDeviceQueue(m_device, m_queue_family, 0, &m_queue);
+	diag::start(m_fn, m_instance, m_gpu, m_device, m_depth_format, m_extensions);
 
 	make_frames();
 	return true;
@@ -585,6 +595,7 @@ Context::make_frames()
 void
 Context::fatal(const char *what, VkResult result) const
 {
+	diag::report(what, result);
 	std::fprintf(stderr, "ERROR: vulkan: %s: %s (%d)\n", what, result_name(result), static_cast<int>(result));
 	std::abort();
 }
@@ -747,6 +758,8 @@ Context::make_image(VkFormat format, unsigned w, unsigned h, unsigned levels, Vk
                     const VkComponentMapping &swizzle, bool placed)
 {
 	Image image;
+	if (diag::zero())
+		usage |= VK_IMAGE_USAGE_TRANSFER_DST_BIT;
 	const VkImageCreateInfo info{ VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, nullptr, 0, VK_IMAGE_TYPE_2D, format,
 	                              { w, h, 1 }, levels, 1, VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_TILING_OPTIMAL, usage,
 	                              VK_SHARING_MODE_EXCLUSIVE, 0, nullptr, VK_IMAGE_LAYOUT_UNDEFINED };
@@ -781,6 +794,20 @@ Context::make_image(VkFormat format, unsigned w, unsigned h, unsigned levels, Vk
 	image.w = w;
 	image.h = h;
 	image.levels = levels;
+	if (diag::zero()) {
+		/* All of it 0 before its first use (a diagnosis: new memory of
+		 * the card holds what it held) */
+		const VkCommandBuffer cb = uploads();
+		const VkImageSubresourceRange all{ image.aspects, 0, levels, 0, 1 };
+		const VkClearDepthStencilValue depth{ 0.0f, 0 };
+		const VkClearColorValue colour{};
+
+		barrier(cb, image, COPIED_TO);
+		if (image.aspects & VK_IMAGE_ASPECT_DEPTH_BIT)
+			m_fn.vkCmdClearDepthStencilImage(cb, image.image, image.layout, &depth, 1, &all);
+		else
+			m_fn.vkCmdClearColorImage(cb, image.image, image.layout, &colour, 1, &all);
+	}
 	return image;
 }
 
@@ -873,6 +900,8 @@ Buffer
 Context::make_card_buffer(VkDeviceSize size, VkBufferUsageFlags usage)
 {
 	Buffer buffer;
+	if (diag::zero())
+		usage |= VK_BUFFER_USAGE_TRANSFER_DST_BIT;
 	const VkBufferCreateInfo info{ VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, nullptr, 0, size, usage,
 	                               VK_SHARING_MODE_EXCLUSIVE, 0, nullptr };
 	VkMemoryRequirements needs;
@@ -884,6 +913,13 @@ Context::make_card_buffer(VkDeviceSize size, VkBufferUsageFlags usage)
 	check(m_fn.vkAllocateMemory(m_device, &memory, nullptr, &buffer.memory), "the memory of a buffer");
 	check(m_fn.vkBindBufferMemory(m_device, buffer.buffer, buffer.memory, 0), "the memory of a buffer");
 	buffer.size = size;
+	if (diag::zero()) {
+		const VkCommandBuffer cb = uploads();
+
+		m_fn.vkCmdFillBuffer(cb, buffer.buffer, 0, VK_WHOLE_SIZE, 0);
+		memory_barrier(cb, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
+		               VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
+	}
 	return buffer;
 }
 
@@ -908,6 +944,8 @@ Context::make_buffer(VkDeviceSize size, VkBufferUsageFlags usage)
 	check(m_fn.vkBindBufferMemory(m_device, buffer.buffer, buffer.memory, 0), "the memory of a buffer");
 	check(m_fn.vkMapMemory(m_device, buffer.memory, 0, VK_WHOLE_SIZE, 0, &bytes), "mapping a buffer");
 	buffer.bytes = static_cast<uint8_t *>(bytes);
+	if (diag::zero())
+		std::memset(bytes, 0, static_cast<size_t>(size));
 	buffer.size = size;
 	return buffer;
 }
