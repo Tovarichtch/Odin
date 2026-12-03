@@ -157,7 +157,8 @@ struct HostInput {
  * joystick for the wheel, or the keys and the inputs of the gamepad the
  * list of games gives a button), then the lines of
  * [controls.<game>] in the settings, "<id> = key:Left Ctrl, pad:a" (a lever
- * has "<id>_down" and "<id>_up"; an analog control the axes of a pad, and
+ * has "<id>_down" and "<id>_up", an H shifter "<id>_n", "<id>_1"... for
+ * its gears too; an analog control the axes of a pad, and
  * what moves it one way or the other on the halves of its way, "<id>_left"
  * and "<id>_right" or "<id>_up" and "<id>_down", a pedal on its own line
  * with its axes; the cabinet "coin1", "coin2", "test", "board_test",
@@ -173,15 +174,19 @@ public:
 	const std::vector<HostInput> &of(size_t control) const { return m_controls[control][0]; }
 	/* Those that move a lever down or up */
 	const std::vector<HostInput> &lever(size_t control, bool up) const { return part(control, 1u + up); }
+	/* Those that put an H shifter in a gear, by its place */
+	const std::vector<HostInput> &gear(size_t control, unsigned position) const { return part(control, 3u + position); }
 	/* Those that move an analog control left or up, right or down
 	 * (positive), a pedal down (positive) */
 	const std::vector<HostInput> &toward(size_t control, bool positive) const { return part(control, 1u + positive); }
 	/* Those of a role of the cabinet */
 	const std::vector<HostInput> &cabinet(Role role) const;
 	/* A part of a control (0 the control, 1 and 2 its halves or a lever
-	 * down and up), and the defaults of the part or of a role of the
-	 * cabinet, before the settings */
+	 * down and up, 3 on the gears of an H shifter), how many it has, and
+	 * the defaults of the part or of a role of the cabinet, before the
+	 * settings */
 	const std::vector<HostInput> &part(size_t control, unsigned part) const { return m_controls[control][part]; }
+	unsigned parts(size_t control) const { return static_cast<unsigned>(m_controls[control].size()); }
 	const std::vector<HostInput> &standard(size_t control, unsigned part) const { return m_defaults[control][part]; }
 	const std::vector<HostInput> &cabinet_standard(Role role) const;
 
@@ -193,7 +198,8 @@ public:
 	};
 	/* The line that gives those inputs to a part of a control: 0 the
 	 * control (the axes of an analog one), 1 and 2 a lever down and up, an
-	 * analog control left or up and right or down, 2 what presses a pedal.
+	 * analog control left or up and right or down, 2 what presses a pedal,
+	 * 3 on the gears of an H shifter.
 	 * A pedal has one line for its axes and what presses it: the part not
 	 * given stays as it is. */
 	Line line(size_t control, unsigned part, const std::vector<HostInput> &inputs) const;
@@ -223,7 +229,7 @@ private:
 
 	std::vector<GameControl> m_panel;
 	/* As the settings leave them, and before them: the defaults */
-	std::vector<std::array<std::vector<HostInput>, 3>> m_controls, m_defaults;
+	std::vector<std::vector<std::vector<HostInput>>> m_controls, m_defaults;
 	std::array<std::vector<HostInput>, 5> m_cabinet, m_cabinet_defaults;
 };
 

@@ -540,7 +540,7 @@ MenuSession::change_inputs(bool to_defaults)
 				continue;
 			const bool parts = controls[c].type != GameControl::Type::BUTTON;
 
-			for (unsigned part = parts ? 1 : 0; part <= (parts ? 2u : 0u); part++)
+			for (unsigned part = parts ? 1 : 0; part < (parts ? bindings.parts(c) : 1u); part++)
 				lines.push_back(bindings.line(c, part, changed(bindings.part(c, part), bindings.standard(c, part))));
 			if (controls[c].type == GameControl::Type::ANALOG && GameControl::half(controls[c].low, false))
 				lines.push_back(bindings.line(c, 0, changed(bindings.part(c, 0), bindings.standard(c, 0))));

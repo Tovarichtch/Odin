@@ -462,6 +462,9 @@ versions.
   brake_pedal   pad:lefttrigger, joy:brake, key:Down
   gear_down     key:X, pad:leftshoulder, joy:paddle_left
   gear_up       key:C, pad:rightshoulder, joy:paddle_right
+  gear_n, gear_1 ... gear_4: none. A gear each, as the H shifter of the
+                cabinet: a button of a joystick (a shifter) holds it, N
+                once let go; a key or a gamepad leaves it in.
   start         key:1, pad:start, joy:start
   view_change   key:Z, pad:y
 

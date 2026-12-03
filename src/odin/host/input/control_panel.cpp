@@ -177,6 +177,8 @@ ControlPanel::ControlPanel(const std::vector<GameControl> &controls, const Setti
 {
 	m_positions.assign(m_controls.size(), 0);
 	m_levers_were.assign(m_controls.size(), { false, false });
+	m_gears_were.assign(m_controls.size(), 0);
+	m_gear_held.assign(m_controls.size(), false);
 	m_owner.assign(m_controls.size(), 0);
 	for (size_t c = 0; c < m_controls.size(); c++) {
 		m_keyed.push_back(rest(m_controls[c].low));
@@ -424,6 +426,35 @@ ControlPanel::touched(const HostState &host, size_t control) const
 	return false;
 }
 
+/* An H shifter: a gear a button of a joystick holds (a shifter, as the lever
+ * stays in its gear) while it holds it, then N, the first; a gear of a key or
+ * of a gamepad stays in */
+void
+ControlPanel::shift(const HostState &host, size_t control)
+{
+	const GameControl &c = m_controls[control];
+	std::optional<size_t> joy;
+	uint32_t keyed = 0;
+
+	for (unsigned p = 0; p < c.positions.size(); p++)
+		for (const HostInput &input : m_bindings.gear(control, p))
+			if (held(host, input, c.player)) {
+				if (input.kind == HostInput::Kind::JOY)
+					joy = p;
+				else
+					keyed |= 1u << p;
+			}
+	for (unsigned p = 0; p < c.positions.size(); p++)
+		if ((keyed & ~m_gears_were[control]) >> p & 1)
+			m_positions[control] = p;
+	if (joy)
+		m_positions[control] = *joy;
+	else if (m_gear_held[control])
+		m_positions[control] = 0;
+	m_gears_were[control] = keyed;
+	m_gear_held[control] = joy.has_value();
+}
+
 ControlNow
 ControlPanel::now(const HostState &host, size_t control) const
 {
@@ -582,6 +613,8 @@ ControlPanel::update(const HostState &host)
 			if (up && !m_levers_were[c][1] && m_positions[c] + 1 < control.positions.size())
 				m_positions[c]++;
 			m_levers_were[c] = { down, up };
+			if (control.shifter)
+				shift(host, c);
 			for (const JvsSwitch &sw : control.positions[m_positions[c]].switches)
 				inputs.jvs_player[sw.player] |= sw.mask;
 			break;
