@@ -48,7 +48,7 @@ struct D3plusVertex {
 	uint32_t texture;
 	/* The bank (bits 0-6), L (8-11), the piece's palette (12-14), NATIVE,
 	 * LATE (L counts half), a panel's depth 1 % farther or nearer (L counts
-	 * 10/14) */
+	 * 10/14), bits 28-26 of w0 (20-22: x repeats every 16 << them) */
 	uint32_t mode;
 	/* The clipping rectangle: x from, x to, y from, y to; NATIVE: the
 	 * points of the board the piece covers there */

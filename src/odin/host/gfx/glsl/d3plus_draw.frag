@@ -114,7 +114,8 @@ main()
 	if (isnan(u) || isinf(u) || isnan(v) || isinf(v))
 		discard;
 
-	uint tx = ((v_word.x & 0x7FFu) + whole(nu, q)) & 2047u;
+	uint x0 = v_word.x & 0x7FFu, wrap = (16u << ((v_word.y >> 20) & 7u)) - 1u;
+	uint tx = (x0 & ~wrap) | ((x0 + whole(nu, q)) & wrap);
 	uint ty = ((v_word.x >> 11) + whole(nv, q)) & 16383u;
 
 	/* PROVEN: the table's bit of the texel, rows below 2048 only; 1, not
