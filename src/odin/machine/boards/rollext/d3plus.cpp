@@ -120,11 +120,11 @@ splat(double d)
 #if defined(__AVX__) || defined(__SSE4_1__)
 /* The texels of the points, when floor(u) and floor(v) of all of them are
  * within 2^31 (then u and v are finite, and whole() of each is that floor
- * as a 32-bit integer, the texel its low bits plus the texture's origin):
- * the x of each in tx, the y in ty. Otherwise false: the caller takes them
- * one by one */
+ * as a 32-bit integer, the texel its low bits plus the texture's origin, x
+ * within the texture's repeat `wrap`): the x of each in tx, the y in ty.
+ * Otherwise false: the caller takes them one by one */
 inline bool
-texels(const Lanes &u, const Lanes &v, uint32_t x0, uint32_t y0, uint32_t *tx, uint32_t *ty)
+texels(const Lanes &u, const Lanes &v, uint32_t x0, uint32_t y0, uint32_t wrap, uint32_t *tx, uint32_t *ty)
 {
 #if defined(__AVX__)
 	const __m256d fu = _mm256_round_pd(u, _MM_FROUND_TO_NEG_INF | _MM_FROUND_NO_EXC);
@@ -135,8 +135,10 @@ texels(const Lanes &u, const Lanes &v, uint32_t x0, uint32_t y0, uint32_t *tx, u
 	                                     _mm256_cmp_pd(_mm256_andnot_pd(sign, fv), limit, _CMP_LT_OQ))) != 15)
 		return false;
 	_mm_storeu_si128(reinterpret_cast<__m128i *>(tx),
-	                 _mm_and_si128(_mm_add_epi32(_mm256_cvttpd_epi32(fu), _mm_set1_epi32(static_cast<int>(x0))),
-	                               _mm_set1_epi32(SHEET_W - 1)));
+	                 _mm_or_si128(_mm_and_si128(_mm_add_epi32(_mm256_cvttpd_epi32(fu),
+	                                                          _mm_set1_epi32(static_cast<int>(x0))),
+	                                            _mm_set1_epi32(static_cast<int>(wrap))),
+	                              _mm_set1_epi32(static_cast<int>(x0 & ~wrap))));
 	_mm_storeu_si128(reinterpret_cast<__m128i *>(ty),
 	                 _mm_and_si128(_mm_add_epi32(_mm256_cvttpd_epi32(fv), _mm_set1_epi32(static_cast<int>(y0))),
 	                               _mm_set1_epi32(SHEET_H - 1)));
@@ -151,8 +153,10 @@ texels(const Lanes &u, const Lanes &v, uint32_t x0, uint32_t y0, uint32_t *tx, u
 	                               _mm_cmplt_pd(_mm_andnot_pd(sign, fv), limit))) != 3)
 		return false;
 	_mm_storel_epi64(reinterpret_cast<__m128i *>(tx),
-	                 _mm_and_si128(_mm_add_epi32(_mm_cvttpd_epi32(fu), _mm_set1_epi32(static_cast<int>(x0))),
-	                               _mm_set1_epi32(SHEET_W - 1)));
+	                 _mm_or_si128(_mm_and_si128(_mm_add_epi32(_mm_cvttpd_epi32(fu),
+	                                                          _mm_set1_epi32(static_cast<int>(x0))),
+	                                            _mm_set1_epi32(static_cast<int>(wrap))),
+	                              _mm_set1_epi32(static_cast<int>(x0 & ~wrap))));
 	_mm_storel_epi64(reinterpret_cast<__m128i *>(ty),
 	                 _mm_and_si128(_mm_add_epi32(_mm_cvttpd_epi32(fv), _mm_set1_epi32(static_cast<int>(y0))),
 	                               _mm_set1_epi32(SHEET_H - 1)));
@@ -484,6 +488,11 @@ D3plus::draw(const std::array<uint64_t, PACKET> &packet, const std::array<int32_
 	/* § 2, PROVEN: X0 = A & 0x7FF, Y0 = A >> 11, + 8192 with bit 24 of w0 */
 	const uint32_t address = word(2) >> 8;
 	const int64_t x0 = address & 0x7FF, y0 = (address >> 11) + (w0 >> 24 & 1 ? 8192 : 0);
+	/* DEDUCED: x repeats within the block of 16 << bits 28-26 of w0
+	 * texels that holds X0 (111, 2048: the sheet's width; 010, 64: the
+	 * railway's tile, its rails repeated on the cabinet). UNKNOWN: y, on
+	 * the sheet (textures of 111 lie across rows 2048 apart) */
+	const uint32_t wrap = (16u << (w0 >> 26 & 7)) - 1u, xbase = static_cast<uint32_t>(x0) & ~wrap;
 	/* § 3, PROVEN: the bank in bits 14-8 of w0. UNKNOWN: bit 15 of the
 	 * colours, ignored */
 	const uint32_t bank = (w0 >> 8 & 0x7F) << 8;
@@ -672,7 +681,7 @@ D3plus::draw(const std::array<uint64_t, PACKET> &packet, const std::array<int32_
 #if defined(__AVX__) || defined(__SSE4_1__)
 			uint32_t txs[LANES], tys[LANES];
 
-			if (texels(u, v, static_cast<uint32_t>(x0), static_cast<uint32_t>(y0), txs, tys)) {
+			if (texels(u, v, static_cast<uint32_t>(x0), static_cast<uint32_t>(y0), wrap, txs, tys)) {
 				for (int k = 0; k < lanes; k++)
 					if (q[k] != 0.0 && shown(at + k, z[k]))
 						put(at + k, txs[k], tys[k], z[k]);
@@ -691,9 +700,8 @@ D3plus::draw(const std::array<uint64_t, PACKET> &packet, const std::array<int32_
 					continue;
 
 				/* § 2: texel floor(u), floor(v) from the texture's
-				 * origin (HEURISTIC: floor); HEURISTIC, wrapped on the
-				 * sheet */
-				put(i, static_cast<uint32_t>(x0 + whole(u[k])) & (SHEET_W - 1),
+				 * origin (HEURISTIC: floor), x within its repeat */
+				put(i, (static_cast<uint32_t>(x0 + whole(u[k])) & wrap) | xbase,
 				    static_cast<uint32_t>(y0 + whole(v[k])) & (SHEET_H - 1), z[k]);
 			}
 		}
@@ -868,7 +876,8 @@ D3plus::scene_packet(const std::array<uint64_t, PACKET> &packet)
 	corner.v[1] = real(16);
 	corner.v[2] = real(22);
 	corner.texture = x0 | y0 << 11;
-	corner.mode = (w0 >> 8 & 0x7F) | level << 8 | static_cast<uint32_t>(m_scene.palettes.size() - 1) << 12;
+	corner.mode = (w0 >> 8 & 0x7F) | level << 8 | static_cast<uint32_t>(m_scene.palettes.size() - 1) << 12 |
+	              (w0 >> 26 & 7) << 20;
 	const std::array<int32_t, 4> clip = scene_clip();
 
 	for (unsigned k = 0; k < 4; k++)

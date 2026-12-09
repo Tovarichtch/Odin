@@ -682,9 +682,11 @@ D3PLUS-4 (the 3D chip of Rolling Extreme)
   points within 1 % of their plane and the nearer opaque points with bit
   29. How the chip does it is not known (d3plus.cpp, d3plus_draw.frag,
   d3plus_gl.cpp, d3plus_vk.cpp).
-- A texel is taken alone at floor(u), floor(v) from the texture's origin,
-  wrapped on the sheet: whether the chip filters is not known
-  (d3plus.cpp, d3plus_draw.frag).
+- A texel is taken alone at floor(u), floor(v) from the texture's origin:
+  whether the chip filters is not known. Its x repeats within the block
+  of 16 << bits 28-26 of w0 texels, as the railway's 64 texels show; y
+  repeats on the sheet only, none of the attract's textures telling
+  otherwise; bit 25 of w0 is not known (d3plus.cpp, d3plus_draw.frag).
 - Each 5-bit channel of a colour becomes 8 bits as c * 255 / 31, the
   DACs' ramp not being known; bit 15 of a colour of the palette is not
   known and is ignored (d3plus.cpp, d3plus_draw.frag).
